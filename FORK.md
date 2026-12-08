@@ -36,6 +36,12 @@ apksigner verify --print-certs PhoneDrive-<tag>.apk
 - The sha256 must match the release text.
 - `apksigner` must print `Verifies` and one signer with `certificate SHA-256 digest:` equal to the value above.
 
+`.forgejo/check-release.sh <tag> [local.apk]` does these checks on a published release, using anonymous API calls.
+It also checks the package and version against the release text and the tag, and that the tag points at the
+commit the release text names. With a local APK, for example your own build of that commit, it also compares
+every entry outside `META-INF/`. It needs curl, python3, java and `ANDROID_HOME` with build-tools 37.0.0 (see its
+header).
+
 [Obtainium](https://github.com/ImranR98/Obtainium) can be pointed at this repository: add
 `https://git.digtvbg.com/ivangotoy/PhoneDrive` with the override source "Forgejo (Codeberg)". Obtainium's per-app
 options include expected signing certificate hashes, so the certificate above can be entered there.
@@ -76,7 +82,10 @@ its header). It covers:
 - the release step's checks of the build output: source and upstream sha, merge bundle, parents and tree;
 - the release step's forge calls against a local stub (`.forgejo/tests/forge-stub.py`): an intact release, an
   asset that reads back changed or from another host, a refused push, an existing tag, and a published tag on
-  another commit.
+  another commit;
+- `check-release.sh` against the stub's published release: it passes, and it fails on another sha256,
+  version or certificate in the release text, an asset on another host, another signer, a tag on another
+  commit, and a local APK with a changed entry.
 
 ## Fork changes to the app
 

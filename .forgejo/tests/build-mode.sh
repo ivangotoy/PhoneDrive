@@ -4,7 +4,7 @@
 # refused; the build cannot write the runner's file-command files or a shared Gradle cache; only the reviewed
 # upstream sha is merged. Release mode: the signer and the build output (source and upstream sha, merge bundle,
 # parents, tree) are checked before any forge call; the forge steps (upload, read-back, push, publish, draft
-# cleanup, existing tag) run against forge-stub.py.
+# cleanup, existing tag) run against forge-stub.py, and so does check-release.sh on the published release.
 #
 #   bash .forgejo/tests/build-mode.sh <repo> [apk-ci.sh under test]
 #
@@ -298,23 +298,60 @@ if run_build relmerge "$SDK"; then
         && grep -q "^PATCH .*/releases/1 {\"draft\": false, \"target_commitish\": \"$merge\"}$" "$W/forge/relgood.log" \
         && ! grep -q '^DELETE' "$W/forge/relgood.log"; then ok "release: intact build published, merge pushed"
     else bad "release: intact build published, merge pushed" relgood-release; fi
-    # 18. the asset reads back with other bytes, or its download URL is on another host
+    # check-release.sh on the release of case 17 (log check-$1); $2 = local APK, $3 = certificate it expects
+    check_release() {
+        ( env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin JAVA_HOME="${JAVA_HOME:-}" ANDROID_HOME="$SDK" SERVER_URL="$forge" \
+            REPOSITORY=test/relgood SIGN_CERT_SHA256="${3:-$CERT_SHA}" \
+            bash "$SRC/.forgejo/check-release.sh" v1.0-ci1 ${2:+"$2"} ) > "$W/check-$1.log" 2>&1
+    }
+    stub_fault() { curl -sS -X POST "$forge/fault/relgood/$1" >/dev/null; }
+    built="$W/relmerge/src/.ci-out/app.apk"
+    python3 -I - "$built" "$W/changed.apk" <<'EOF2'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as a, zipfile.ZipFile(sys.argv[2], "w") as b:
+    for i in a.infolist():
+        b.writestr(i, a.read(i) + (b"\0" if i.filename == "AndroidManifest.xml" else b""))
+EOF2
+    # 18. check-release.sh passes on the published release, also against the build it came from
+    if check_release ok "$built" && grep -q "^release v1.0-ci1 checked" "$W/check-ok.log"
+    then ok "check-release: published release and its build pass"
+    else bad "check-release: published release and its build pass" check-ok; fi
+    # 19. check-release.sh fails on a release text with another sha256, certificate or version, an asset on another
+    #     host, an APK signed by another key than the one named, a tag on another commit, a local APK with another entry
+    stub_fault bodysha; check_release bodysha || true
+    stub_fault bodyversion; check_release version || true
+    stub_fault foreignurl; check_release url || true
+    stub_fault "cert:$OTHER_SHA"; check_release certline || true
+    stub_fault "cert:$OTHER_SHA"; check_release cert "" "$OTHER_SHA" || true
+    stub_fault tagwrong; check_release tag || true
+    stub_fault none; check_release entry "$W/changed.apk" || true
+    if grep -q "^FAIL: asset sha256 .* is not the one in the release text" "$W/check-bodysha.log" \
+        && grep -q "^FAIL: the release text names another package or version" "$W/check-version.log" \
+        && grep -q "^FAIL: asset URL http://example.invalid/.* is not on" "$W/check-url.log" \
+        && grep -q "^FAIL: the release text names another signing certificate" "$W/check-certline.log" \
+        && grep -q "^FAIL: signer certificate $CERT_SHA is not $OTHER_SHA" "$W/check-cert.log" \
+        && grep -q "^FAIL: tag v1.0-ci1 points at f\{40\}" "$W/check-tag.log" \
+        && grep -q "^differs: AndroidManifest.xml$" "$W/check-entry.log" && grep -q "^FAIL: entries outside" "$W/check-entry.log" \
+        && ! grep -q "^release v1.0-ci1 checked" "$W"/check-{bodysha,version,url,certline,cert,tag,entry}.log
+    then ok "check-release: other sha256, version, asset host, certificate, signer, tag commit or entry fails"
+    else bad "check-release: other sha256, version, asset host, certificate, signer, tag commit or entry fails" check-cert; fi
+    # 20. the asset reads back with other bytes, or its download URL is on another host
     if ! run_release relsha "$base" "$forge" && draft_deleted relsha "downloaded asset sha256 differs" \
         && ! run_release relurl "$base" "$forge" && draft_deleted relurl "asset download URL is not on"
     then ok "release: asset with other bytes or on another host: draft deleted, nothing pushed or published"
     else bad "release: asset with other bytes or on another host: draft deleted, nothing pushed or published" relsha-release; fi
-    # 19. origin refuses the push of the merge
+    # 21. origin refuses the push of the merge
     git clone -q --bare "$W/relpush/src" "$W/relpush/origin.git"
     printf '#!/bin/sh\necho refused by the test hook >&2\nexit 1\n' > "$W/relpush/origin.git/hooks/pre-receive"
     chmod 755 "$W/relpush/origin.git/hooks/pre-receive"
     if ! run_release relpush "$base" "$forge" && draft_deleted relpush "push of the merge failed"
     then ok "release: refused push of the merge: draft deleted, nothing published"
     else bad "release: refused push of the merge: draft deleted, nothing published" relpush-release; fi
-    # 20. the tag exists already
+    # 22. the tag exists already
     if ! run_release reltag "$base" "$forge" && grep -q "tag v1.0-ci1 exists" "$W/reltag-release.log" \
         && ! grep -q '^POST' "$W/forge/reltag.log"; then ok "release: existing tag: no release made"
     else bad "release: existing tag: no release made" reltag-release; fi
-    # 21. the published tag points at another commit: fails, and the published release is left for a person
+    # 23. the published tag points at another commit: fails, and the published release is left for a person
     if ! run_release relpub "$base" "$forge" && grep -q "published tag v1.0-ci1 points at f\{40\}, expected $merge" "$W/relpub-release.log" \
         && ! grep -q '^DELETE' "$W/forge/relpub.log"; then ok "release: published tag on another commit fails"
     else bad "release: published tag on another commit fails" relpub-release; fi

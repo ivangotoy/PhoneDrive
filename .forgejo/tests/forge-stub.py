@@ -5,16 +5,21 @@
 Listens on 127.0.0.1 (port written to <dir>/port), keeps one release per repo test/<name> and appends each
 request to <dir>/<name>.log as "METHOD path" (PATCH and POST /releases add their JSON body). Faults:
   shadiff     the asset download returns other bytes
-  foreignurl  the asset browser_download_url is on another host
+  foreignurl  the asset browser_download_url is on another host (on the asset and on the published release)
   tagexists   the tag exists before the release is made
   tagwrong    the published tag points at another commit
-POST /shutdown stops it.
+  bodysha     the published release text names another APK sha256
+  bodyversion the published release text names another versionName
+  cert:<sha>  the published release text names signing certificate <sha>
+POST /fault/<name>/<fault> sets the fault of repo test/<name> (none: no fault), POST /shutdown stops the stub.
 """
 import email
 import email.policy
 import json
 import os
+import re
 import sys
+import urllib.parse
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -40,13 +45,16 @@ class Handler(BaseHTTPRequestHandler):
         return self.rfile.read(int(self.headers.get("Content-Length") or 0))
 
     def handle_any(self, method):
-        path = self.path.split("?", 1)[0]
+        path, _, query = self.path.partition("?")
         data = self.body() if method in ("POST", "PATCH") else b""
         if method == "POST" and path == "/shutdown":
             self.reply(200, {})
             threading.Thread(target=self.server.shutdown).start()
             return
         parts = path.strip("/").split("/")
+        if method == "POST" and parts[0] == "fault" and len(parts) == 3:
+            FAULTS[parts[1]] = urllib.parse.unquote(parts[2])
+            return self.reply(200, {})
         if parts[0] == "attachments" and len(parts) == 2:
             name, rest = parts[1], []
         elif parts[:4] == ["api", "v1", "repos", "test"] and len(parts) > 5:
@@ -65,7 +73,19 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(404, {"message": "no asset"})
                 return self.reply(200, raw=rel["asset"] + (b"x" if fault == "shadiff" else b""))
             if method == "GET" and rest[:2] == ["releases", "tags"]:
-                return self.reply(404, {"message": "no release"})
+                if not rel or rel["draft"] or rel["tag"] != rest[2]:
+                    return self.reply(404, {"message": "no release"})
+                body = rel["body"]
+                if fault == "bodysha":
+                    body = re.sub("APK sha256: [0-9a-f]{64}", "APK sha256: " + "0" * 64, body)
+                if fault == "bodyversion":
+                    body = re.sub(r"^PhoneDrive \S+ ", "PhoneDrive 0.0.0 ", body)
+                if fault.startswith("cert:"):
+                    body = re.sub("Signing certificate sha256: [0-9a-f]{64}", "Signing certificate sha256: " + fault[5:], body)
+                host = "http://example.invalid" if fault == "foreignurl" else base
+                return self.reply(200, {"tag_name": rel["tag"], "draft": False, "prerelease": False, "body": body,
+                                        "assets": [{"id": 7, "name": rel["asset_name"],
+                                                    "browser_download_url": f"{host}/attachments/{name}"}]})
             if method == "GET" and rest[0] == "tags":
                 if fault == "tagexists":
                     return self.reply(200, {"name": rest[1], "commit": {"sha": "0" * 40}})
@@ -84,6 +104,7 @@ class Handler(BaseHTTPRequestHandler):
                 msg = email.message_from_bytes(
                     b"Content-Type: " + self.headers["Content-Type"].encode() + b"\r\n\r\n" + data,
                     policy=email.policy.default)
+                rel["asset_name"] = urllib.parse.parse_qs(query)["name"][0]
                 rel["asset"] = next(p.get_payload(decode=True) for p in msg.iter_parts()
                                     if p.get_param("name", header="content-disposition") == "attachment")
                 return self.reply(201, {"id": 7})
