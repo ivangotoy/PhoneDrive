@@ -97,6 +97,8 @@ its header). It covers:
 - The image list is read again when any drive is ejected, not only Drive 1.
 - Unpack quotes the image name in its root script: a crafted file name inside a ZIP can no longer run commands
   as root. Control characters in a name inside a ZIP become `_`.
+- Each unpack first removes every unpack temp file (`.phonedrive-unpack-*.part`) in the images folder, so a
+  temp file left behind when the app was killed or the phone restarted during an unpack does not stay forever.
 - JVM tests cover the whole detection pipeline on generated images, the checksum-list lookup behind Verify,
   root command quoting and the small format and path helpers. They also cover how the app reads root shell output
   for the USB gadget, its drives and link state, and for the images folder (file list, free space, sub-folders).

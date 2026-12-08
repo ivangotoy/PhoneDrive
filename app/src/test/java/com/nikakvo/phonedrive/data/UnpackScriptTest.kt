@@ -52,6 +52,25 @@ class UnpackScriptTest {
         assertFalse(File(cwd, "images/.phonedrive-unpack-ubuntu 24.04.img.part").exists())
     }
 
+    @Test fun clearPartsRemovesEveryUnpackTempFileAndNothingElse() {
+        val dir = File(tmp.newFolder(), "my 'images'").apply { mkdirs() }
+        val parts = listOf(".phonedrive-unpack-a.img.part", ".phonedrive-unpack-killed (2).iso.part", ".phonedrive-unpack-b\nc.img.part")
+        val kept = listOf("a.img", ".phonedrive-unpack-a.img", "phonedrive-unpack-x.part", ".hidden.part", "x.part")
+        for (n in parts + kept) File(dir, n).writeText("data")
+        File(dir, ".phonedrive-unpack-sub.part").mkdir()
+        val p = ProcessBuilder("sh", "-c", UnpackScript.clearParts(dir.path)).redirectErrorStream(true).start()
+        p.inputStream.readBytes()
+        p.waitFor()
+        for (n in parts) assertFalse("<$n> left", File(dir, n).exists())
+        for (n in kept) assertTrue("<$n> removed", File(dir, n).isFile)
+        assertTrue(File(dir, ".phonedrive-unpack-sub.part").isDirectory)
+        // a folder without leftovers: nothing to remove, no error
+        val empty = tmp.newFolder()
+        val q = ProcessBuilder("sh", "-c", UnpackScript.clearParts(empty.path)).redirectErrorStream(true).start()
+        assertEquals("", q.inputStream.readBytes().toString(Charsets.UTF_8))
+        assertEquals(0, q.waitFor())
+    }
+
     @Test fun controlCharactersLeaveUnpackNames() {
         assertEquals("a_1|2|init.img", PackedFiles.outName("x.zip", Packed.ZIP, "dir/a\n1|2|init.img", emptyList()))
         assertEquals("b_c.iso", PackedFiles.outName("b\tc.iso.gz", Packed.GZIP, null, emptyList()))

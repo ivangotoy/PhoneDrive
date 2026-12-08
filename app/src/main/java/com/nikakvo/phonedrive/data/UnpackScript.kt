@@ -19,6 +19,12 @@ internal object UnpackScript {
         exit 0
     """.trimIndent()
 
+    /**
+     * Removes every unpack temp file in [dir]: also those of an unpack the app did not survive (killed, phone
+     * restarted), which nothing else removes. Only one unpack runs at a time, so none of them is in use.
+     */
+    fun clearParts(dir: String): String = "rm -f -- ${q(dir)}/.phonedrive-unpack-*.part"
+
     /** [name] with every control character (newline, tab, ...) as '_': a line-based list must see one name per line. */
     fun cleanName(name: String): String = name.map { if (it.isISOControl()) '_' else it }.joinToString("")
 }

@@ -146,7 +146,7 @@ object Unpack {
         var writer: Process? = null
         var written = 0L
         val result = runCatching {
-            RootShell.run("rm -f ${q(tmp)}")
+            RootShell.run(UnpackScript.clearParts(dir))
             reader = su("exec cat ${q(img.rootPath)}")
             writer = su("exec cat > ${q(tmp)}")
             val counting = Counting(BufferedInputStream(reader!!.inputStream, MB.toInt()))
