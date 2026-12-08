@@ -218,9 +218,7 @@ object Detect {
             }
         }
         if (starts.isNotEmpty()) {
-            val ranges = starts.filter { it + 1082 <= img.size }.flatMapIndexed { i, off ->
-                listOf(Triple("b$i", off, 120), Triple("e$i", off + 1080, 2))
-            }
+            val ranges = PartitionReads.ranges(starts, img.size)
             val b = read(img.rootPath, ranges)
             val fss = starts.indices.mapNotNull { fsOf(b["b$it"], b["e$it"]) }
             // A file system bigger than its partition: the PC sees it as RAW (unreadable).
