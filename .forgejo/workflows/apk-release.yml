@@ -1,5 +1,5 @@
-# Builds PhoneDrive from main merged with upstream main (unit tests gate the build), signs the
-# APK with the fork key and releases it on this forge. Logic: .forgejo/apk-ci.sh.
+# Builds PhoneDrive from main merged with the reviewed upstream commit in .forgejo/upstream.sha (unit tests gate
+# the build), signs the APK with the fork key and releases it on this forge. Logic: .forgejo/apk-ci.sh.
 name: apk-release
 
 on:

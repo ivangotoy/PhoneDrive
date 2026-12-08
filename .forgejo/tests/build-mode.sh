@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Regression tests for the root signing step of apk-ci.sh build mode: whatever the build user leaves in
-# $OUT (symlinks, a process) must not redirect root's write of the signed APK or replace it afterwards, and an
-# APK signed with another certificate is refused. Release mode must check the signer before any forge call.
+# Regression tests for apk-ci.sh. Build mode: whatever the build user leaves in $OUT (symlinks, a process) must
+# not redirect root's write of the signed APK or replace it afterwards; an APK signed with another certificate is
+# refused; the build cannot write the runner's file-command files or a shared Gradle cache; only the reviewed
+# upstream sha is merged. Release mode: the signer and the build output (source and upstream sha, merge bundle,
+# parents, tree) are checked before any forge call; the forge steps (upload, read-back, push, publish, draft
+# cleanup, existing tag) run against forge-stub.py.
 #
 #   bash .forgejo/tests/build-mode.sh <repo> [apk-ci.sh under test]
 #

@@ -63,9 +63,20 @@ options include expected signing certificate hashes, so the certificate above ca
 New upstream commits reach a release only after review: record the reviewed upstream sha in
 `.forgejo/upstream.sha` and commit it.
 
-`.forgejo/tests/build-mode.sh` tests the signing and signer checks, the build user's limits and the upstream pin
-offline. It runs only as root inside a
-throwaway container (see its header).
+The only workflow on this forge is `apk-release`, started by hand: a push or pull request here runs no tests (the
+GitHub Actions run that BUILD.md describes is upstream's). The unit tests run inside every release build.
+
+`.forgejo/tests/build-mode.sh` tests `apk-ci.sh` offline. It runs only as root inside a throwaway container (see
+its header). It covers:
+
+- the signing and signer checks, in the build and again in the release step;
+- the build user's limits: it cannot redirect or replace the signed APK, or write the runner's file-command files
+  or a shared Gradle cache;
+- the upstream pin: the build merges only the reviewed sha;
+- the release step's checks of the build output: source and upstream sha, merge bundle, parents and tree;
+- the release step's forge calls against a local stub (`.forgejo/tests/forge-stub.py`): an intact release, an
+  asset that reads back changed or from another host, a refused push, an existing tag, and a published tag on
+  another commit.
 
 ## Fork changes to the app
 
