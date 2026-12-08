@@ -7,10 +7,14 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
-/** [Images.list], [Images.freeSpace] and [Images.subDirs] on canned root shell output. */
+/** [Images.list], [Images.freeSpace] and [Images.subDirs] on canned root shell output, and on a real sh. */
 class ImagesShellTest {
+    @get:Rule val tmp = TemporaryFolder()
     private val rootRunner = RootShell.runner
     @After fun restore() { RootShell.runner = rootRunner }
 
@@ -61,6 +65,35 @@ class ImagesShellTest {
             shell(1, *out)
             assertNull(out.joinToString(), runBlocking { Images.freeSpace("/sdcard/iso") })
         }
+    }
+
+    /** Runs the root commands with sh here; output split into lines as libsu does it (BufferedReader.readLine). */
+    private fun realShell() {
+        RootShell.runner = { cmd ->
+            val p = ProcessBuilder("sh", "-c", cmd).start()
+            val out = p.inputStream.bufferedReader().readLines()
+            val err = p.errorStream.bufferedReader().readLines()
+            ShellResult(p.waitFor(), out, err)
+        }
+    }
+
+    @Test fun namesWithALineBreakForgeNoRows() {
+        realShell()
+        val d = tmp.newFolder("images")
+        File(d, "real.img").writeText("1234")
+        // without the skip each of these would also give a row "init" (relative path, 4096 bytes)
+        File(d, "evil\n4096|0|init").writeText("x")
+        File(d, "evil\r4096|0|init").writeText("x")
+        File(d, "sub").mkdir()
+        File(d, "phantom\nother").mkdir()
+        File(d, "phantom\rother").mkdir()
+        val list = runBlocking { Images.list(d.path) }.getOrThrow()
+        assertEquals(listOf("${d.path}/real.img" to 4L), list.map { it.rootPath to it.size })
+        assertEquals(listOf("sub"), runBlocking { Images.subDirs(d.path) })
+        assertEquals(
+            "The images folder does not exist: ${d.path}/none",
+            runBlocking { Images.list("${d.path}/none") }.exceptionOrNull()?.message,
+        )
     }
 
     @Test fun subDirsSkipsHiddenAndBlankAndSortsByName() {

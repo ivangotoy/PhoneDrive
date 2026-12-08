@@ -41,17 +41,7 @@ object Images {
     /** Lists the regular, non-hidden files in [userDir], sorted by name. */
     suspend fun list(userDir: String): Result<List<ImageFile>> {
         val d = Paths.toRoot(userDir)
-        val r = RootShell.run(
-            """
-            D=${q(d)}
-            [ -d "${'$'}D" ] || exit 2
-            for f in "${'$'}D"/*; do
-              [ -f "${'$'}f" ] || continue
-              stat -c '%s|%Y|%n' "${'$'}f"
-            done
-            exit 0
-            """.trimIndent()
-        )
+        val r = RootShell.run(ListScript.files(d))
         if (r.code == 2) return Result.failure(Exception("The images folder does not exist: $userDir"))
         if (!r.ok) return Result.failure(Exception(r.errorText.ifEmpty { "Could not read the images folder." }))
         val list = r.out.mapNotNull { line ->
@@ -431,7 +421,7 @@ object Images {
     /** Lists sub-folders of [userDir] for the folder picker. */
     suspend fun subDirs(userDir: String): List<String> {
         val d = Paths.toRoot(userDir)
-        val r = RootShell.run("for f in ${q(d)}/*; do [ -d \"\$f\" ] && echo \"\${f##*/}\"; done; exit 0")
+        val r = RootShell.run(ListScript.dirs(d))
         return r.out.filter { it.isNotBlank() && !it.startsWith(".") }.sortedBy { it.lowercase() }
     }
 }
