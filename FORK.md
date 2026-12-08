@@ -1,0 +1,74 @@
+# PhoneDrive fork
+
+This repository is a fork of [nikakvo/PhoneDrive](https://github.com/nikakvo/PhoneDrive) (MIT). The app is
+upstream's PhoneDrive with the fixes listed below. This fork builds and signs its own APK releases. The README,
+BUILD.md and the in-app links all describe upstream.
+
+## Releases
+
+Releases are published at <https://git.digtvbg.com/ivangotoy/PhoneDrive/releases>:
+
+- tag `v<versionName>-ci<run>`, for example `v1.2.0-ci2`;
+- one asset, `PhoneDrive-<tag>.apk`;
+- the release text lists the upstream commit that was merged, the APK's sha256 and the signing certificate.
+
+The version name and versionCode are upstream's own. The `-ci<run>` part of the tag tells fork builds apart.
+
+## Signing key
+
+The APK is signed with the fork's own key. Its certificate SHA-256 is:
+
+```
+76061b53a09f2859dcd168ef137cd5eaed3da18052bafe126556e6d488a48447
+```
+
+Android does not install an APK over an app signed with another key. To switch from an upstream build (or from
+your own build) to a fork build, uninstall PhoneDrive first. Uninstalling removes the app's settings, such as the
+images folder choice. The images themselves stay in the phone's storage.
+
+To check a downloaded APK, use `apksigner` from the Android SDK build-tools:
+
+```
+sha256sum PhoneDrive-<tag>.apk
+apksigner verify --print-certs PhoneDrive-<tag>.apk
+```
+
+- The sha256 must match the release text.
+- `apksigner` must print `Verifies` and one signer with `certificate SHA-256 digest:` equal to the value above.
+
+[Obtainium](https://github.com/ImranR98/Obtainium) can be pointed at this repository: add
+`https://git.digtvbg.com/ivangotoy/PhoneDrive` with the override source "Forgejo (Codeberg)". Obtainium's per-app
+options include expected signing certificate hashes, so the certificate above can be entered there.
+
+## How a release is built
+
+`.forgejo/workflows/apk-release.yml` is started by hand (workflow_dispatch). The logic is in
+`.forgejo/apk-ci.sh`:
+
+1. Clone the dispatched commit.
+2. As an unprivileged user, with no signing key and a scrubbed environment:
+   - merge upstream `main` into it (a merge conflict stops the release);
+   - run the unit tests (failing tests stop the release);
+   - build the unsigned release APK.
+3. Stop every process of that user. Zipalign a copy of the APK, then sign it as root with the fork key through a
+   pinned `apksigner.jar`.
+4. Check that the result has exactly one signer with the certificate above. The release step checks its own copy
+   of the APK again before it calls the forge.
+5. Upload the APK to a draft release and download it back, then compare the sha256. Push the upstream merge to
+   `main`, then publish.
+
+`.forgejo/tests/build-mode.sh` tests the signing and signer checks offline. It runs only as root inside a
+throwaway container (see its header).
+
+## Fork changes to the app
+
+- Detection: in a disk image cut short, each partition's boot sector stays paired with its own partition, so
+  file systems, the "file system bigger than its space" warning and the family are no longer mixed up.
+- Resize with "Erase and use the full size" reads the drive label from the partition that holds the first file
+  system listed, for example the EFI partition after a BIOS boot partition.
+- Rename checks the trimmed name that is actually used.
+- The image list is read again when any drive is ejected, not only Drive 1.
+- JVM tests cover the whole detection pipeline on generated images, the checksum-list lookup behind Verify,
+  root command quoting and the small format and path helpers.
+
+To build it yourself, see [BUILD.md](BUILD.md).
