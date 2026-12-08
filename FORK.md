@@ -100,6 +100,7 @@ its header). It covers:
 - JVM tests cover the whole detection pipeline on generated images, the checksum-list lookup behind Verify,
   root command quoting and the small format and path helpers. They also cover how the app reads root shell output
   for the USB gadget, its drives and link state, and for the images folder (file list, free space, sub-folders).
-  `RootShell.run` goes through a replaceable runner so these tests can feed canned output.
+  They also cover Unpack's plan on ZIP, ZIP64, xz and zstd files built in the tests: output name, exact size and
+  the refusals. `RootShell.run` goes through a replaceable runner so these tests can feed canned output.
 
 To build it yourself, see [BUILD.md](BUILD.md).
