@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Regression tests for the root signing step of apk-ci.sh build mode: whatever the build user leaves in
+# $OUT (symlinks, a process) must not redirect root's write of the signed APK or replace it afterwards.
+#
+#   bash .forgejo/tests/build-mode.sh <repo> [apk-ci.sh under test]
+#
+# Build mode ends with `kill -9 -1` as uid 1000, so this runs ONLY as root inside a throwaway container with
+# its own PID namespace (no network) and the Android SDK at /opt/android-sdk.
+# Offline: the upstream URL points at a local repo, the "Gradle build" is a fake gradlew that links a
+# minimal APK with aapt2, and the key is a throwaway PKCS12 key made here.
+set -euo pipefail
+SRC="$(cd "${1:?repo}" && pwd)"
+CI="${2:-$SRC/.forgejo/apk-ci.sh}"
+[ "$(id -u)" = 0 ] && [ -f /.dockerenv ] && [ "$(cat /proc/1/comm)" != systemd ] \
+    || { echo "refusing: run as root inside a throwaway container only" >&2; exit 2; }
+SDK=/opt/android-sdk
+[ -x "$SDK/build-tools/37.0.0/aapt2" ] && [ -x "$SDK/build-tools/37.0.0/zipalign" ] \
+    || { echo "no Android SDK build-tools 37.0.0 at $SDK" >&2; exit 2; }
+JAR="$(ls "$SDK"/platforms/android-*/android.jar | sort -V | tail -n1)"
+W="$(mktemp -d)"; chmod 755 "$W"
+trap 'rm -rf "$W"' EXIT
+
+git config --system safe.directory '*'
+git config --system url."$W/upstream.git".insteadOf https://github.com/nikakvo/PhoneDrive.git
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+
+keytool -genkeypair -keystore "$W/key.p12" -storetype PKCS12 -alias test -keyalg RSA -keysize 2048 \
+    -dname CN=test -validity 2 -storepass testpass -keypass testpass >/dev/null 2>&1
+SIGN_KEYSTORE_B64="$(base64 -w0 "$W/key.p12")"
+CERT_SHA="$(keytool -list -v -keystore "$W/key.p12" -storepass testpass -alias test \
+    | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')"
+[[ "$CERT_SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "cannot read the test certificate digest" >&2; exit 2; }
+
+printf 'victim\n' > "$W/victim"; chmod 644 "$W/victim"
+mkdir -p "$W/elsewhere"; chown 1000:1000 "$W/elsewhere"
+
+# fake Gradle: links a minimal APK, then does what the case file of the work tree asks
+mkfile() { mkdir -p "$(dirname "$1")"; cat > "$1"; }
+make_repo() {
+    local r="$W/$1/src"
+    mkdir -p "$r/.forgejo"
+    cp -- "$CI" "$r/.forgejo/apk-ci.sh"
+    mkfile "$r/ci-test/AndroidManifest.xml" <<'EOF'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.citest"
+    android:versionCode="1" android:versionName="1.0" />
+EOF
+    mkfile "$r/gradlew" <<EOF
+#!/bin/sh
+set -e
+d=app/build/outputs/apk/release
+mkdir -p "\$d"
+"$SDK/build-tools/37.0.0/aapt2" link -I "$JAR" --manifest ci-test/AndroidManifest.xml --min-sdk-version 29 \\
+    -o "\$d/app-release-unsigned.apk"
+case "\$(cat ci-test/case)" in
+    leaf) ln -s "$W/victim" .ci-out/app.apk ;;
+    outdir) rm -rf .ci-out.real && mv .ci-out .ci-out.real && ln -s "$W/elsewhere" .ci-out ;;
+    linger) printf 'not the signed APK\\n' > .ci-evil
+            setsid sh -c 'i=0; while [ ! -s .ci-out/app.apk ] && [ \$i -lt 300 ]; do sleep 0.2; i=\$((i + 1)); done
+                sleep 1; mv -f .ci-evil .ci-out/app.apk' </dev/null >/dev/null 2>&1 & ;;
+esac
+EOF
+    chmod 755 "$r/gradlew"
+    printf '%s\n' "$2" > "$r/ci-test/case"
+    git -C "$r" init -q -b main
+    git -C "$r" add -A
+    git -C "$r" commit -q -m "case $1"
+    rm -rf "$W/upstream.git"; git clone -q --bare "$r" "$W/upstream.git"
+}
+
+# zipalign that leaves a process behind which replaces the signed APK after build mode returned
+make_lingering_zipalign() {
+    local out="$1"
+    mkdir -p "$W/fakesdk/build-tools/99.0.0"
+    printf 'not the signed APK\n' > "$W/evil.apk"; chmod 644 "$W/evil.apk"
+    mkfile "$W/fakesdk/build-tools/99.0.0/zipalign" <<EOF
+#!/bin/sh
+"$SDK/build-tools/37.0.0/zipalign" "\$@" || exit
+setsid sh -c 'i=0; while [ ! -s "$out/app.apk" ] && [ \$i -lt 300 ]; do sleep 0.2; i=\$((i + 1)); done
+    sleep 1; cp "$W/evil.apk" "$out/.evil" && mv -f "$out/.evil" "$out/app.apk"' </dev/null >/dev/null 2>&1 &
+EOF
+    chmod 755 "$W/fakesdk/build-tools/99.0.0/zipalign"
+}
+
+run_build() {
+    local r="$W/$1/src" sdk="$2"
+    ( cd "$W/$1" && env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin JAVA_HOME="${JAVA_HOME:-}" ANDROID_HOME="$sdk" \
+        BASE_SHA="$(git -C "$r" rev-parse HEAD)" MERGE_AUTHOR_NAME=test MERGE_AUTHOR_EMAIL=test@example.invalid \
+        SIGN_KEYSTORE_B64="$SIGN_KEYSTORE_B64" SIGN_KEY_ALIAS=test SIGN_STORE_PASSWORD=testpass \
+        SIGN_KEY_PASSWORD=testpass SIGN_CERT_SHA256="$CERT_SHA" \
+        bash "$r/.forgejo/apk-ci.sh" build src ) > "$W/$1.log" 2>&1
+}
+signed_by_test_key() {
+    java -jar "$SDK/build-tools/37.0.0/lib/apksigner.jar" verify --print-certs "$1" 2>/dev/null \
+        | grep -q "certificate SHA-256 digest: $CERT_SHA"
+}
+
+FAIL=0
+ok() { echo "PASS $1"; }
+bad() { echo "FAIL $1"; sed 's/^/    /' "$W/$2.log" | tail -n 15; FAIL=1; }
+
+# 1. the plain case signs and leaves the APK in $OUT
+make_repo plain none
+if run_build plain "$SDK" && signed_by_test_key "$W/plain/src/.ci-out/app.apk"; then ok "plain build signs .ci-out/app.apk"
+else bad "plain build signs .ci-out/app.apk" plain; fi
+
+# 2. a planted .ci-out/app.apk symlink must not make root overwrite its target
+make_repo leaf leaf
+run_build leaf "$SDK" || true
+if [ "$(cat "$W/victim")" = victim ] && [ -f "$W/leaf/src/.ci-out/app.apk" ] && [ ! -L "$W/leaf/src/.ci-out/app.apk" ] \
+    && signed_by_test_key "$W/leaf/src/.ci-out/app.apk"; then ok "app.apk symlink: target untouched, signed APK in .ci-out"
+else bad "app.apk symlink: target untouched, signed APK in .ci-out" leaf; fi
+
+# 3. .ci-out replaced by a symlink: root must refuse to write the signed APK through it
+make_repo outdir outdir
+if ! run_build outdir "$SDK" && [ ! -e "$W/elsewhere/app.apk" ]; then ok ".ci-out symlink: build refuses, nothing written through it"
+else bad ".ci-out symlink: build refuses, nothing written through it" outdir; fi
+
+# 4. a process left by the build must not replace the signed APK after build mode returned
+make_repo glinger linger
+if run_build glinger "$SDK"; then
+    sleep 6
+    if signed_by_test_key "$W/glinger/src/.ci-out/app.apk"; then ok "lingering build process: signed APK unchanged"
+    else bad "lingering build process: signed APK unchanged" glinger; fi
+else bad "lingering build process: build succeeds" glinger; fi
+
+# 5. a process left by zipalign (SDK binaries are build output) must not replace it either
+make_repo linger none
+make_lingering_zipalign "$W/linger/src/.ci-out"
+if run_build linger "$W/fakesdk"; then
+    sleep 6
+    if signed_by_test_key "$W/linger/src/.ci-out/app.apk"; then ok "lingering zipalign process: signed APK unchanged"
+    else bad "lingering zipalign process: signed APK unchanged" linger; fi
+else bad "lingering zipalign process: build succeeds" linger; fi
+
+[ "$FAIL" = 0 ] && echo "ALL PASS" || echo "SOME FAILED"
+exit "$FAIL"

@@ -34,6 +34,24 @@ build_tool() { printf '%s\n' "${ANDROID_HOME:-/opt/android-sdk}"/build-tools/*/"
 # SDK binaries are writable by the build user, so they are build output: run them as that user
 # with an empty environment
 as_builder() { setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups env -i "$@"; }
+# kills every process of the build user and fails unless none is left within 30 s (zombies aside): procps kill
+# needs "--" before -1, and kill -1 itself exits non-zero when there was nothing to kill
+kill_builder() {
+    local p st left
+    for _ in $(seq 150); do
+        setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups kill -9 -- -1 2>/dev/null || true
+        left=""
+        for p in /proc/[0-9]*; do
+            st="$(cat "$p/status" 2>/dev/null)" || continue
+            printf '%s\n' "$st" | grep -qE "^Uid:[[:space:]]+([0-9]+[[:space:]]+)*$BUILD_UID([[:space:]]|\$)" || continue
+            printf '%s\n' "$st" | grep -qE '^State:[[:space:]]+Z' && continue
+            left="$left ${p#/proc/}"
+        done
+        [ -z "$left" ] && return 0
+        sleep 0.2
+    done
+    die "processes of uid $BUILD_UID survived kill -9:$left"
+}
 
 if [ "$MODE" = build-user ]; then
     cd "$WORK"
@@ -103,7 +121,7 @@ if [ "$MODE" = build ]; then
         exec env ${drop[@]+"${drop[@]}"} setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups \
             bash "$WORK/.forgejo/apk-ci.sh" build-user "$WORK"
     ) || die "build failed"
-    setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups kill -9 -1 2>/dev/null || true
+    kill_builder
     [ -f "$OUT/unsigned.apk" ] && [ ! -L "$OUT/unsigned.apk" ] || die "no unsigned APK"
 
     # sign as root in a root-only dir: zipalign (build output, run as the build user on stdin/stdout
@@ -115,6 +133,8 @@ if [ "$MODE" = build ]; then
     cp -- "$SIGN_DIR/unsigned.apk" "$ALIGN_DIR/in.apk"; chown "$BUILD_UID" "$ALIGN_DIR/in.apk"
     as_builder "$(build_tool zipalign)" -P 16 -f 4 "$ALIGN_DIR/in.apk" "$ALIGN_DIR/out.apk" >&2 || die "zipalign failed"
     cp -- "$ALIGN_DIR/out.apk" "$SIGN_DIR/aligned.apk"; rm -rf "$ALIGN_DIR"
+    # zipalign may have left a process behind: none may outlive this step and touch $OUT
+    kill_builder
     cp -- "$APKSIGNER_JAR" "$SIGN_DIR/apksigner.jar"
     [ "$(sha "$SIGN_DIR/apksigner.jar")" = "$APKSIGNER_JAR_SHA256" ] || die "$APKSIGNER_JAR is not the pinned apksigner.jar"
     JAVA="${JAVA_HOME_21:-${JAVA_HOME:-/usr}}/bin/java"
@@ -132,6 +152,9 @@ if [ "$MODE" = build ]; then
         || { cat "$SIGN_DIR/verify" >&2; die "the signed APK does not have exactly one signer"; }
     CERT="$(sed -n 's/^.*[Ss]igner.*: certificate SHA-256 digest: \([0-9a-f]\{64\}\)$/\1/p' "$SIGN_DIR/verify" | sort -u)"
     [ "$CERT" = "$SIGN_CERT_SHA256" ] || die "signer certificate ${CERT:-(none)} is not SIGN_CERT_SHA256 $SIGN_CERT_SHA256: nothing is published"
+    # $OUT belongs to the build user: never write through a symlink it planted
+    [ -d "$OUT" ] && [ ! -L "$OUT" ] || die "$OUT is not a directory"
+    rm -f -- "$OUT/app.apk"
     cp -- "$SIGN_DIR/signed.apk" "$OUT/app.apk"
     log "signed $OUT/app.apk, certificate SHA-256 $CERT, sha256 $(sha "$OUT/app.apk")"
     exit 0
