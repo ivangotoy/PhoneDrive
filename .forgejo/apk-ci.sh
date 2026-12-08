@@ -124,6 +124,16 @@ if [ "$MODE" = build ]; then
     # shell variables only from here on: the build user never sees the key or its passwords
     export -n SIGN_KEYSTORE_B64 SIGN_KEY_ALIAS SIGN_STORE_PASSWORD SIGN_KEY_PASSWORD
     export MERGE_AUTHOR_NAME MERGE_AUTHOR_EMAIL
+    # the runner applies what a step writes to these files to the later steps (env, PATH), and it creates them
+    # writable for everyone: the build user must not reach the release step through them
+    STEP_DIR="$(pwd)" cmd_files=()
+    for v in GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE FORGEJO_ENV FORGEJO_PATH FORGEJO_OUTPUT FORGEJO_STATE; do
+        [ -n "${!v:-}" ] && [ -f "${!v}" ] && [ ! -L "${!v}" ] && cmd_files+=("${!v}")
+    done
+    cmd_state() { local f; for f in ${cmd_files[@]+"${cmd_files[@]}"}; do
+        stat -c '%n %F %u %a %s' -- "$f" 2>&1; sha256sum -- "$f" 2>&1; done; }
+    for f in ${cmd_files[@]+"${cmd_files[@]}"}; do chmod go-w -- "$f"; done
+    cmd_before="$(cmd_state)"
     cd "$WORK"
     mkdir -p "$WORK/.ci-home"
     chown -R "$BUILD_UID:$BUILD_UID" "$WORK"
@@ -155,6 +165,8 @@ if [ "$MODE" = build ]; then
     cp -- "$ALIGN_DIR/out.apk" "$SIGN_DIR/aligned.apk"; rm -rf "$ALIGN_DIR"
     # zipalign may have left a process behind: none may outlive this step and touch $OUT
     kill_builder
+    [ "$(cmd_state)" = "$cmd_before" ] || die "the build changed a runner file command file (env/PATH of the next steps)"
+    ! as_builder /usr/bin/test -w "$STEP_DIR" || die "the build user can write $STEP_DIR, where the release step works"
     pinned_jar "$SIGN_DIR"
     (umask 077; printf '%s' "$SIGN_KEYSTORE_B64" | base64 -d > "$SIGN_DIR/fork.p12") || die "SIGN_KEYSTORE_B64 is not base64"
     (cd "$SIGN_DIR" && SIGN_STORE_PASSWORD="$SIGN_STORE_PASSWORD" SIGN_KEY_PASSWORD="$SIGN_KEY_PASSWORD" \

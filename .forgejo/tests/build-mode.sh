@@ -64,6 +64,8 @@ case "\$(cat ci-test/case)" in
     linger) printf 'not the signed APK\\n' > .ci-evil
             setsid sh -c 'i=0; while [ ! -s .ci-out/app.apk ] && [ \$i -lt 300 ]; do sleep 0.2; i=\$((i + 1)); done
                 sleep 1; mv -f .ci-evil .ci-out/app.apk' </dev/null >/dev/null 2>&1 & ;;
+    envfile) printf 'BASH_ENV=/tmp/x\\n' >> "$W/envfile/act/envs.txt" 2>/dev/null || true ;;
+    envdir) rm -f "$W/envdir/act/pathcmd.txt"; printf '/tmp/x\\n' > "$W/envdir/act/pathcmd.txt" ;;
 esac
 EOF
     chmod 755 "$r/gradlew"
@@ -90,7 +92,10 @@ EOF
 
 run_build() {
     local r="$W/$1/src" sdk="$2" cert="${3:-$CERT_SHA}"
-    ( cd "$W/$1" && env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin JAVA_HOME="${JAVA_HOME:-}" ANDROID_HOME="$sdk" \
+    # the runner's file command files: created writable for everyone before each step
+    mkdir -p "$W/$1/act"; : > "$W/$1/act/envs.txt"; : > "$W/$1/act/pathcmd.txt"; chmod 666 "$W/$1/act/"*.txt
+    [ "$1" != envdir ] || chmod 777 "$W/$1/act"
+    ( cd "$W/$1" && env -i GITHUB_ENV="$W/$1/act/envs.txt" GITHUB_PATH="$W/$1/act/pathcmd.txt" PATH=/usr/sbin:/usr/bin:/sbin:/bin JAVA_HOME="${JAVA_HOME:-}" ANDROID_HOME="$sdk" \
         BASE_SHA="$(git -C "$r" rev-parse HEAD)" MERGE_AUTHOR_NAME=test MERGE_AUTHOR_EMAIL=test@example.invalid \
         SIGN_KEYSTORE_B64="$SIGN_KEYSTORE_B64" SIGN_KEY_ALIAS=test SIGN_STORE_PASSWORD=testpass \
         SIGN_KEY_PASSWORD=testpass SIGN_CERT_SHA256="$cert" \
@@ -175,6 +180,18 @@ if run_build relbad "$SDK"; then
     then ok "release: APK signed with another key refused before the forge"
     else bad "release: APK signed with another key refused before the forge" relbad-release; fi
 else bad "release: build for the refused release" relbad; fi
+
+# 9. the build user must not reach the release step through the runner's env/PATH file commands
+make_repo envfile envfile
+run_build envfile "$SDK" || true
+if [ ! -s "$W/envfile/act/envs.txt" ]; then ok "runner env file: the build cannot write it"
+else bad "runner env file: the build cannot write it" envfile; fi
+
+# 10. a file command file the build user replaced (writable dir): build refuses, no app.apk
+make_repo envdir envdir
+if ! run_build envdir "$SDK" && grep -q "changed a runner file command file" "$W/envdir.log" \
+    && [ ! -e "$W/envdir/src/.ci-out/app.apk" ]; then ok "runner PATH file replaced by the build: build refuses, no app.apk"
+else bad "runner PATH file replaced by the build: build refuses, no app.apk" envdir; fi
 
 [ "$FAIL" = 0 ] && echo "ALL PASS" || echo "SOME FAILED"
 exit "$FAIL"
