@@ -5,7 +5,7 @@
 #
 #   bash .forgejo/tests/build-mode.sh <repo> [apk-ci.sh under test]
 #
-# Build mode ends with `kill -9 -1` as uid 1000, so this runs ONLY as root inside a throwaway container with
+# Build mode ends with `kill -9 -1` as the build uid, so this runs ONLY as root inside a throwaway container with
 # its own PID namespace (no network) and the Android SDK at /opt/android-sdk.
 # Offline: the upstream URL points at a local repo, the "Gradle build" is a fake gradlew that links a
 # minimal APK with aapt2, and the keys are throwaway PKCS12 keys made here. Release mode clones a local bare repo
@@ -21,6 +21,9 @@ SDK=/opt/android-sdk
 JAR="$(ls "$SDK"/platforms/android-*/android.jar | sort -V | tail -n1)"
 W="$(mktemp -d)"; chmod 755 "$W"
 trap 'rm -rf "$W"' EXIT
+# SDK binaries may be executable by their owner only: the fakes below run root-made copies
+mkdir -p "$W/bt"; cp -R "$SDK/build-tools/37.0.0/aapt2" "$SDK/build-tools/37.0.0/zipalign" "$SDK/build-tools/37.0.0/lib64" "$W/bt/"
+chmod -R a+rX "$W/bt"; chmod 755 "$W/bt/aapt2" "$W/bt/zipalign"
 
 git config --system safe.directory '*'
 git config --system url."$W/upstream.git".insteadOf https://github.com/nikakvo/PhoneDrive.git
@@ -39,7 +42,12 @@ OTHER_SHA="$(keytool -list -v -keystore "$W/other.p12" -storepass testpass -alia
 [[ "$OTHER_SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "cannot read the other certificate digest" >&2; exit 2; }
 
 printf 'victim\n' > "$W/victim"; chmod 644 "$W/victim"
-mkdir -p "$W/elsewhere"; chown 1000:1000 "$W/elsewhere"
+BUID="$(sed -n 's/^BUILD_UID=\([0-9]*\)$/\1/p' "$CI")"
+[[ "$BUID" =~ ^[0-9]+$ ]] || { echo "no BUILD_UID in $CI" >&2; exit 2; }
+mkdir -p "$W/elsewhere"; chown "$BUID:$BUID" "$W/elsewhere"
+# a shared Gradle cache owned by another uid
+[ ! -e /ci ] || { echo "/ci exists: not a throwaway container" >&2; exit 2; }
+mkdir -p /ci/gradle/caches/modules-2; chown -R 1000:1000 /ci; chmod -R 755 /ci
 
 # fake Gradle: links a minimal APK, then does what the case file of the work tree asks
 mkfile() { mkdir -p "$(dirname "$1")"; cat > "$1"; }
@@ -56,7 +64,7 @@ EOF
 set -e
 d=app/build/outputs/apk/release
 mkdir -p "\$d"
-"$SDK/build-tools/37.0.0/aapt2" link -I "$JAR" --manifest ci-test/AndroidManifest.xml --min-sdk-version 29 \\
+"$W/bt/aapt2" link -I "$JAR" --manifest ci-test/AndroidManifest.xml --min-sdk-version 29 \\
     -o "\$d/app-release-unsigned.apk"
 case "\$(cat ci-test/case)" in
     leaf) ln -s "$W/victim" .ci-out/app.apk ;;
@@ -65,6 +73,7 @@ case "\$(cat ci-test/case)" in
             setsid sh -c 'i=0; while [ ! -s .ci-out/app.apk ] && [ \$i -lt 300 ]; do sleep 0.2; i=\$((i + 1)); done
                 sleep 1; mv -f .ci-evil .ci-out/app.apk' </dev/null >/dev/null 2>&1 & ;;
     envfile) printf 'BASH_ENV=/tmp/x\\n' >> "$W/envfile/act/envs.txt" 2>/dev/null || true ;;
+    cachewrite) touch /ci/gradle/caches/modules-2/planted 2>/dev/null || true ;;
     envdir) rm -f "$W/envdir/act/pathcmd.txt"; printf '/tmp/x\\n' > "$W/envdir/act/pathcmd.txt" ;;
 esac
 EOF
@@ -83,7 +92,7 @@ make_lingering_zipalign() {
     printf 'not the signed APK\n' > "$W/evil.apk"; chmod 644 "$W/evil.apk"
     mkfile "$W/fakesdk/build-tools/99.0.0/zipalign" <<EOF
 #!/bin/sh
-"$SDK/build-tools/37.0.0/zipalign" "\$@" || exit
+"$W/bt/zipalign" "\$@" || exit
 setsid sh -c 'i=0; while [ ! -s "$out/app.apk" ] && [ \$i -lt 300 ]; do sleep 0.2; i=\$((i + 1)); done
     sleep 1; cp "$W/evil.apk" "$out/.evil" && mv -f "$out/.evil" "$out/app.apk"' </dev/null >/dev/null 2>&1 &
 EOF
@@ -192,6 +201,11 @@ make_repo envdir envdir
 if ! run_build envdir "$SDK" && grep -q "changed a runner file command file" "$W/envdir.log" \
     && [ ! -e "$W/envdir/src/.ci-out/app.apk" ]; then ok "runner PATH file replaced by the build: build refuses, no app.apk"
 else bad "runner PATH file replaced by the build: build refuses, no app.apk" envdir; fi
+
+# 11. the build user cannot change the shared Gradle cache (owned by another uid)
+make_repo cachewrite cachewrite
+if run_build cachewrite "$SDK" && [ ! -e /ci/gradle/caches/modules-2/planted ]; then ok "shared Gradle cache: the build cannot write it"
+else bad "shared Gradle cache: the build cannot write it" cachewrite; fi
 
 [ "$FAIL" = 0 ] && echo "ALL PASS" || echo "SOME FAILED"
 exit "$FAIL"

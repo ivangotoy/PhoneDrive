@@ -17,7 +17,10 @@ export GIT_HTTP_LOW_SPEED_LIMIT="${GIT_HTTP_LOW_SPEED_LIMIT:-1024}" GIT_HTTP_LOW
 MODE="${1:?mode}"; WORK="$(cd "${2:?workdir}" && pwd)"
 UPSTREAM_URL=https://github.com/nikakvo/PhoneDrive.git
 UPSTREAM_BRANCH=main
-BUILD_UID=1000
+# the build uid owns nothing outside its work tree: shared caches and the SDK are read-only for it
+BUILD_UID=1001
+# shared Gradle home of the runner, used read-only: wrapper distribution and dependency cache
+RO_GRADLE=/ci/gradle
 OUT="$WORK/.ci-out"
 # fork signing certificate (SHA-256 of the DER) the signed APK must carry
 SIGN_CERT_SHA256="${SIGN_CERT_SHA256:-76061b53a09f2859dcd168ef137cd5eaed3da18052bafe126556e6d488a48447}"
@@ -50,7 +53,15 @@ check_signer() {
     [ "$cert" = "$SIGN_CERT_SHA256" ] || die "signer certificate ${cert:-(none)} is not SIGN_CERT_SHA256 $SIGN_CERT_SHA256: nothing is published"
 }
 build_tool() { printf '%s\n' "${ANDROID_HOME:-/opt/android-sdk}"/build-tools/*/"$1" | sort -V | tail -n1; }
-# SDK binaries are writable by the build user, so they are build output: run them as that user
+# copies build tool $1 (and its lib64/) into the new root-owned dir $2 and prints the copy's path: SDK binaries
+# may be executable by their owner only, and the build user runs the copy
+tool_copy() {
+    local t; t="$(build_tool "$1")"
+    mkdir -m 0755 "$2"; cp -- "$t" "$2/$1"; chmod 0755 "$2/$1"
+    [ ! -d "${t%/*}/lib64" ] || { cp -R -- "${t%/*}/lib64" "$2/lib64"; chmod -R a+rX "$2/lib64"; }
+    printf '%s\n' "$2/$1"
+}
+# SDK binaries are build output (whoever can write the SDK chose them): run them as the build user
 # with an empty environment
 as_builder() { setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups env -i "$@"; }
 # kills every process of the build user and fails unless none is left within 30 s (zombies aside): procps kill
@@ -98,7 +109,13 @@ if [ "$MODE" = build-user ]; then
     # no keystore.properties and no sign_* Gradle properties: the release APK is built unsigned;
     # the unit tests fail the build before anything is signed or published
     [ ! -e keystore.properties ] || die "keystore.properties is in the tree"
-    export GRADLE_USER_HOME="${GRADLE_USER_HOME:-/ci/gradle}"
+    export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$WORK/.ci-home/gradle}"
+    dist=""; w=gradle/wrapper/gradle-wrapper.properties
+    [ ! -f "$w" ] || dist="$(sed -n 's#^distributionUrl=.*/\([A-Za-z0-9._-]*\)\.zip$#\1#p' "$w")"
+    if [ -n "$dist" ] && [ -d "$RO_GRADLE/wrapper/dists/$dist" ] && [ ! -e "$GRADLE_USER_HOME/wrapper/dists/$dist" ]; then
+        mkdir -p "$GRADLE_USER_HOME/wrapper/dists"
+        cp -R -- "$RO_GRADLE/wrapper/dists/$dist" "$GRADLE_USER_HOME/wrapper/dists/"
+    fi
     log "unit tests + release APK"
     chmod +x gradlew
     ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease >&2
@@ -146,7 +163,10 @@ if [ "$MODE" = build ]; then
         while IFS= read -r -d '' e; do
             [[ "${e%%=*}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || drop+=(-u "${e%%=*}")
         done < "/proc/$BASHPID/environ"
-        export PATH HOME="$WORK/.ci-home" LANG=C.UTF-8 GRADLE_USER_HOME=/ci/gradle \
+        [ ! -d "$RO_GRADLE/caches/modules-2" ] || export GRADLE_RO_DEP_CACHE="$RO_GRADLE/caches"
+        # no passwd entry for BUILD_UID in the job image: the JVMs get the home explicitly
+        export PATH HOME="$WORK/.ci-home" LANG=C.UTF-8 GRADLE_USER_HOME="$WORK/.ci-home/gradle" \
+            JAVA_TOOL_OPTIONS="-Duser.home=$WORK/.ci-home" \
             JAVA_HOME="${JAVA_HOME:-}" ANDROID_HOME=/opt/android-sdk ANDROID_SDK_ROOT=/opt/android-sdk
         exec env ${drop[@]+"${drop[@]}"} setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups \
             bash "$WORK/.forgejo/apk-ci.sh" build-user "$WORK"
@@ -156,12 +176,12 @@ if [ "$MODE" = build ]; then
 
     # sign as root in a root-only dir: zipalign (build output, run as the build user on stdin/stdout
     # copies), then the pinned apksigner.jar with the passwords as env: references, never argv
-    SIGN_DIR="$(mktemp -d)"
-    trap 'rm -rf "$SIGN_DIR"' EXIT
+    SIGN_DIR="$(mktemp -d)" TOOL_DIR="$(mktemp -d)"; chmod 0755 "$TOOL_DIR"
+    trap 'rm -rf "$SIGN_DIR" "$TOOL_DIR"' EXIT
     cp -- "$OUT/unsigned.apk" "$SIGN_DIR/unsigned.apk"
     ALIGN_DIR="$(mktemp -d)"; chown "$BUILD_UID" "$ALIGN_DIR"
     cp -- "$SIGN_DIR/unsigned.apk" "$ALIGN_DIR/in.apk"; chown "$BUILD_UID" "$ALIGN_DIR/in.apk"
-    as_builder "$(build_tool zipalign)" -P 16 -f 4 "$ALIGN_DIR/in.apk" "$ALIGN_DIR/out.apk" >&2 || die "zipalign failed"
+    as_builder "$(tool_copy zipalign "$TOOL_DIR/t")" -P 16 -f 4 "$ALIGN_DIR/in.apk" "$ALIGN_DIR/out.apk" >&2 || die "zipalign failed"
     cp -- "$ALIGN_DIR/out.apk" "$SIGN_DIR/aligned.apk"; rm -rf "$ALIGN_DIR"
     # zipalign may have left a process behind: none may outlive this step and touch $OUT
     kill_builder
@@ -239,8 +259,9 @@ pinned_jar "$VERIFY_DIR"
 check_signer "$APK_SRC" "$VERIFY_DIR"
 log "signer certificate $SIGN_CERT_SHA256"
 
+AAPT2="$(tool_copy aapt2 "$REL/tools")"
 BADGING="$(setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups \
-    env -i "$(build_tool aapt2)" dump badging /dev/stdin < "$APK_SRC" | sed -n 1p)"
+    env -i "$AAPT2" dump badging /dev/stdin < "$APK_SRC" | sed -n 1p)"
 VERSION_NAME="$(printf '%s' "$BADGING" | sed -n "s/.* versionName='\([^']*\)'.*/\1/p")"
 VC="$(printf '%s' "$BADGING" | sed -n "s/.* versionCode='\([0-9]*\)'.*/\1/p")"
 PKG="$(printf '%s' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
