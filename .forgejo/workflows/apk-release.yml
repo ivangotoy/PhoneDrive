@@ -1,0 +1,52 @@
+# Builds PhoneDrive from main merged with upstream main (unit tests gate the build), signs the
+# APK with the fork key and releases it on this forge. Logic: .forgejo/apk-ci.sh.
+name: apk-release
+
+on:
+  workflow_dispatch:
+
+jobs:
+  release:
+    runs-on: kernelsu-ci
+    timeout-minutes: 120
+    steps:
+      - name: Build and sign (no release token; Gradle runs as an unprivileged user without the key)
+        env:
+          CLONE_TOKEN: ${{ github.token }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          BASE_SHA: ${{ github.sha }}
+          # author of the release-time upstream merge (repository Actions variables, required)
+          MERGE_AUTHOR_NAME: ${{ vars.MERGE_AUTHOR_NAME }}
+          MERGE_AUTHOR_EMAIL: ${{ vars.MERGE_AUTHOR_EMAIL }}
+          SIGN_KEYSTORE_B64: ${{ secrets.SIGN_KEYSTORE_B64 }}
+          SIGN_KEY_ALIAS: ${{ secrets.SIGN_KEY_ALIAS }}
+          SIGN_STORE_PASSWORD: ${{ secrets.SIGN_STORE_PASSWORD }}
+          SIGN_KEY_PASSWORD: ${{ secrets.SIGN_KEY_PASSWORD }}
+          GIT_HTTP_LOW_SPEED_LIMIT: 1024
+          GIT_HTTP_LOW_SPEED_TIME: 60
+        # the job token clones (header by environment, never argv); main may have
+        # moved since the dispatch: build the dispatched commit with its own script
+        run: |
+          set -eu
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader \
+            GIT_CONFIG_VALUE_0="Authorization: basic $(printf 'x-access-token:%s' "$CLONE_TOKEN" | base64 -w0)" \
+            git clone -q --no-tags --branch main "$SERVER_URL/$REPOSITORY.git" src
+          unset CLONE_TOKEN
+          git -C src checkout -q "$BASE_SHA"
+          bash src/.forgejo/apk-ci.sh build src
+      - name: Release (script from the dispatched commit)
+        env:
+          RELEASE_TOKEN: ${{ secrets.MODULE_RELEASE_TOKEN }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          BASE_SHA: ${{ github.sha }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -eu
+          trap 'rm -f .auth-header' EXIT
+          (umask 077; printf 'Authorization: token %s\n' "$RELEASE_TOKEN" > .auth-header)
+          curl -fsS --connect-timeout 30 --max-time 120 -H @.auth-header -o apk-ci.sh \
+            "$SERVER_URL/api/v1/repos/$REPOSITORY/raw/.forgejo/apk-ci.sh?ref=$BASE_SHA"
+          rm -f .auth-header
+          bash apk-ci.sh release src
