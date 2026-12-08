@@ -372,9 +372,10 @@ object Images {
 
     suspend fun cancelJob() = RootShell.cancel(JOB)
 
-    /** Reads a small text file (max 1 MB). */
-    suspend fun readText(rootPath: String): String =
+    /** Reads a small text file (max 1 MB). Root by default, a plain map in the JVM tests (fork). */
+    internal var readText: suspend (String) -> String = { rootPath ->
         RootShell.run("head -c 1048576 ${q(rootPath)}").out.joinToString("\n")
+    }
 
     private val gnuLine = Regex("^([0-9a-fA-F]{32,128})\\s+\\*?(.+)$")
     private val bsdLine = Regex("^(?:SHA256|SHA1|MD5|SHA512)\\s*\\((.+)\\)\\s*=\\s*([0-9a-fA-F]{32,128})$")
