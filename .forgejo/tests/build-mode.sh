@@ -139,8 +139,9 @@ run_release() {
 signer_refused() { grep -q "is not SIGN_CERT_SHA256" "$W/$1"; }
 past_signer() { grep -q "^==> signer certificate $CERT_SHA" "$W/$1" && grep -q "exists (or the check failed)" "$W/$1"; }
 signed_by_test_key() {
-    java -jar "$SDK/build-tools/37.0.0/lib/apksigner.jar" verify --print-certs "$1" 2>/dev/null \
-        | grep -q "certificate SHA-256 digest: $CERT_SHA"
+    local v
+    v="$(java -jar "$SDK/build-tools/37.0.0/lib/apksigner.jar" verify --print-certs "$1" 2>/dev/null)" \
+        && grep -q "certificate SHA-256 digest: $CERT_SHA" <<< "$v"
 }
 
 FAIL=0
