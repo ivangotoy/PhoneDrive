@@ -100,10 +100,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // (writable host, format): reload the list so size, date and the content line are read again.
         // Unchanged files come from the detection cache, so this is cheap.
         viewModelScope.launch {
-            var last = ""
+            var last = emptySet<String>()
             UsbMonitor.state.collect { s ->
-                val f = s?.file ?: return@collect
-                if (last.isNotEmpty() && f.isEmpty() && _startup.value == Startup.READY) refresh()
+                val f = s?.drives?.map { it.file }?.toSet() ?: return@collect
+                if ((last - f).isNotEmpty() && _startup.value == Startup.READY) refresh()
                 last = f
             }
         }
