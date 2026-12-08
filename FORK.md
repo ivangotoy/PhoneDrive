@@ -100,6 +100,7 @@ its header). It covers:
 - The image list and the folder picker skip names that hold a line break (newline or carriage return). The app
   reads root output line by line, so such a name could add a made-up row whose path is chosen by whoever named
   the file, and Delete, Rename or Host would then act on that path as root.
+- Rename refuses a name with a control character (newline, tab, ...).
 - Each unpack first removes every unpack temp file (`.phonedrive-unpack-*.part`) in the images folder, so a
   temp file left behind when the app was killed or the phone restarted during an unpack does not stay forever.
 - JVM tests cover the whole detection pipeline on generated images, the checksum-list lookup behind Verify,
