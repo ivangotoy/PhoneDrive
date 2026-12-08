@@ -11,4 +11,10 @@ object PartitionReads {
         starts.withIndex().filter { it.value + 1082 <= size }.flatMap { (i, off) ->
             listOf(Triple("b$i", off, 120), Triple("e$i", off + 1080, 2))
         }
+
+    /**
+     * Start of the partition whose file system is listed first in [Content.fileSystems] (the first one
+     * where [hasFs] is true), else of the first partition: the drive label is read there.
+     */
+    fun fsStart(starts: List<Long>, hasFs: (Int) -> Boolean): Long = starts[starts.indices.firstOrNull(hasFs) ?: 0]
 }

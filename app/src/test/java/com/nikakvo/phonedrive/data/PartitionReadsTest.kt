@@ -22,4 +22,12 @@ class PartitionReadsTest {
         assertEquals(2, PartitionReads.ranges(listOf(0L), 1082).size)
         assertEquals(0, PartitionReads.ranges(listOf(0L), 1081).size)
     }
+
+    @Test fun fsStartIsThePartitionWithTheFirstFileSystem() {
+        // GPT disk: BIOS boot partition (no file system) first, then the EFI system partition (FAT32)
+        val starts = listOf(1024L * 1024, 2L * 1024 * 1024)
+        assertEquals(2L * 1024 * 1024, PartitionReads.fsStart(starts) { it == 1 })
+        assertEquals(1024L * 1024, PartitionReads.fsStart(starts) { true })
+        assertEquals(1024L * 1024, PartitionReads.fsStart(starts) { false })
+    }
 }
