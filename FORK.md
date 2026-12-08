@@ -108,6 +108,7 @@ its header). It covers:
   root command quoting and the small format and path helpers. They also cover how the app reads root shell output
   for the USB gadget, its drives and link state, and for the images folder (file list, free space, sub-folders).
   They also cover Unpack's plan on ZIP, ZIP64, xz and zstd files built in the tests: output name, exact size and
-  the refusals. `RootShell.run` goes through a replaceable runner so these tests can feed canned output.
+  the refusals. `RootShell.run` goes through a replaceable runner so these tests can feed canned output. The image
+  list, folder picker and unpack temp-file cleanup scripts also run with a real `sh` on test folders.
 
 To build it yourself, see [BUILD.md](BUILD.md).
