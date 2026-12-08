@@ -35,7 +35,10 @@ object RootShell {
     }
 
     /** Runs a short command on the shared main root shell. */
-    suspend fun run(cmd: String): ShellResult = withContext(Dispatchers.IO) {
+    suspend fun run(cmd: String): ShellResult = withContext(Dispatchers.IO) { runner(cmd) }
+
+    /** The call behind [run]: libsu by default, canned shell output in the JVM tests (fork). */
+    internal var runner: (String) -> ShellResult = { cmd ->
         val out = ArrayList<String>()
         val err = ArrayList<String>()
         // Run in a subshell: the scripts end with `exit N`, and an exit in the shared shell would kill it
