@@ -8,8 +8,8 @@
 # Build mode ends with `kill -9 -1` as the build uid, so this runs ONLY as root inside a throwaway container with
 # its own PID namespace (no network) and the Android SDK at /opt/android-sdk.
 # Offline: the upstream URL points at a local repo, the "Gradle build" is a fake gradlew that links a
-# minimal APK with aapt2, and the keys are throwaway PKCS12 keys made here. Release mode clones a local bare repo
-# and its forge is a closed local port, so it always stops at the first API call.
+# minimal APK with aapt2, and the keys are throwaway PKCS12 keys made here. Release mode clones a local bare repo;
+# its forge is a closed local port (it then stops at the first API call) or forge-stub.py on a loopback port.
 set -euo pipefail
 SRC="$(cd "${1:?repo}" && pwd)"
 CI="${2:-$SRC/.forgejo/apk-ci.sh}"
@@ -121,14 +121,15 @@ run_build() {
         bash "$r/.forgejo/apk-ci.sh" build src ) > "$W/$1.log" 2>&1
 }
 # release mode on the build of case $1 (run it before the next make_repo: it checks the upstream sha); $2 = the
-# dispatched commit when the build merged upstream (HEAD of the work tree is then the merge)
+# dispatched commit when the build merged upstream (HEAD of the work tree is then the merge); $3 = the forge URL
+# (default: a closed port). The repo it clones and pushes to is $W/$1/origin.git, made here unless it exists.
 run_release() {
-    local r="$W/$1/src"
-    git clone -q --bare "$r" "$W/$1/origin.git"
+    local r="$W/$1/src" url="${3:-http://127.0.0.1:9}"
+    [ -d "$W/$1/origin.git" ] || git clone -q --bare "$r" "$W/$1/origin.git"
     [ -z "${2:-}" ] || git -C "$W/$1/origin.git" update-ref refs/heads/main "$2"
-    git config --system url."$W/$1/origin.git".insteadOf "http://127.0.0.1:9/test/$1.git"
+    git config --system url."$W/$1/origin.git".insteadOf "$url/test/$1.git"
     ( cd "$W/$1" && env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin JAVA_HOME="${JAVA_HOME:-}" ANDROID_HOME="$SDK" \
-        RELEASE_TOKEN=test-token RUN_NUMBER=1 SERVER_URL=http://127.0.0.1:9 REPOSITORY="test/$1" \
+        RELEASE_TOKEN=test-token RUN_NUMBER=1 SERVER_URL="$url" REPOSITORY="test/$1" \
         BASE_SHA="${2:-$(git -C "$r" rev-parse HEAD)}" SIGN_CERT_SHA256="$CERT_SHA" \
         bash "$r/.forgejo/apk-ci.sh" release src ) > "$W/$1-release.log" 2>&1
 }
@@ -244,7 +245,7 @@ new="$(upstream_commit relmerge)"
 pin relmerge "$new"
 base="$(git -C "$W/relmerge/src" rev-parse HEAD)"
 if run_build relmerge "$SDK"; then
-    for c in relsrc relnotup relnotpin reltip relpar reltree; do copy_build "$c"; done
+    for c in relsrc relnotup relnotpin reltip relpar reltree relgood relsha relurl relpush reltag relpub; do copy_build "$c"; done
     # 14. an intact merge build passes every check and goes on to the forge
     if ! run_release relmerge "$base" && past_signer relmerge-release.log; then ok "release: merge build passes the build output checks"
     else bad "release: merge build passes the build output checks" relmerge-release; fi
@@ -275,6 +276,47 @@ if run_build relmerge "$SDK"; then
         && ! run_release reltree "$base" && refused_before_forge reltree "merge tree differs"
     then ok "release: merge bundle with another tip, parents or tree refused before the forge"
     else bad "release: merge bundle with another tip, parents or tree refused before the forge" reltree-release; fi
+
+    # release mode against forge-stub.py: the merge is pushed and the release published only after the asset reads
+    # back intact; a failure before publishing deletes the draft; an existing tag stops it before any release is made
+    mkdir "$W/forge"
+    python3 -I "$SRC/.forgejo/tests/forge-stub.py" "$W/forge" relsha=shadiff relurl=foreignurl reltag=tagexists relpub=tagwrong &
+    for _ in $(seq 100); do [ -s "$W/forge/port" ] && break; sleep 0.1; done
+    forge="http://127.0.0.1:$(cat "$W/forge/port")"
+    merge="$(git -C "$W/relmerge/src" rev-parse HEAD)"
+    # failed with message $2, deleted its draft, published nothing and left origin main at the dispatched commit
+    draft_deleted() {
+        grep -q "$2" "$W/$1-release.log" && grep -q '^DELETE .*/releases/1$' "$W/forge/$1.log" \
+            && ! grep -q '^PATCH' "$W/forge/$1.log" && [ "$(git -C "$W/$1/origin.git" rev-parse main)" = "$base" ]
+    }
+    # 17. intact build: merge pushed, release published as the merge
+    if run_release relgood "$base" "$forge" && grep -q "^==> published v1.0-ci1" "$W/relgood-release.log" \
+        && [ "$(git -C "$W/relgood/origin.git" rev-parse main)" = "$merge" ] \
+        && grep -q "^PATCH .*/releases/1 {\"draft\": false, \"target_commitish\": \"$merge\"}$" "$W/forge/relgood.log" \
+        && ! grep -q '^DELETE' "$W/forge/relgood.log"; then ok "release: intact build published, merge pushed"
+    else bad "release: intact build published, merge pushed" relgood-release; fi
+    # 18. the asset reads back with other bytes, or its download URL is on another host
+    if ! run_release relsha "$base" "$forge" && draft_deleted relsha "downloaded asset sha256 differs" \
+        && ! run_release relurl "$base" "$forge" && draft_deleted relurl "asset download URL is not on"
+    then ok "release: asset with other bytes or on another host: draft deleted, nothing pushed or published"
+    else bad "release: asset with other bytes or on another host: draft deleted, nothing pushed or published" relsha-release; fi
+    # 19. origin refuses the push of the merge
+    git clone -q --bare "$W/relpush/src" "$W/relpush/origin.git"
+    printf '#!/bin/sh\necho refused by the test hook >&2\nexit 1\n' > "$W/relpush/origin.git/hooks/pre-receive"
+    chmod 755 "$W/relpush/origin.git/hooks/pre-receive"
+    if ! run_release relpush "$base" "$forge" && draft_deleted relpush "push of the merge failed"
+    then ok "release: refused push of the merge: draft deleted, nothing published"
+    else bad "release: refused push of the merge: draft deleted, nothing published" relpush-release; fi
+    # 20. the tag exists already
+    if ! run_release reltag "$base" "$forge" && grep -q "tag v1.0-ci1 exists" "$W/reltag-release.log" \
+        && ! grep -q '^POST' "$W/forge/reltag.log"; then ok "release: existing tag: no release made"
+    else bad "release: existing tag: no release made" reltag-release; fi
+    # 21. the published tag points at another commit: fails, and the published release is left for a person
+    if ! run_release relpub "$base" "$forge" && grep -q "published tag v1.0-ci1 points at f\{40\}, expected $merge" "$W/relpub-release.log" \
+        && ! grep -q '^DELETE' "$W/forge/relpub.log"; then ok "release: published tag on another commit fails"
+    else bad "release: published tag on another commit fails" relpub-release; fi
+    curl -sS -X POST "$forge/shutdown" >/dev/null || true
+    wait
 else bad "release: merge build for the build output checks" relmerge; fi
 
 [ "$FAIL" = 0 ] && echo "ALL PASS" || echo "SOME FAILED"
