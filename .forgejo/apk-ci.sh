@@ -37,14 +37,15 @@ as_builder() { setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups 
 # kills every process of the build user and fails unless none is left within 30 s (zombies aside): procps kill
 # needs "--" before -1, and kill -1 itself exits non-zero when there was nothing to kill
 kill_builder() {
-    local p st left
+    local p st left nl=$'\n'
+    local re_uid="${nl}Uid:[[:space:]]+([0-9]+[[:space:]]+)*${BUILD_UID}[[:space:]]" re_zombie="${nl}State:[[:space:]]+Z"
     for _ in $(seq 150); do
         setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups kill -9 -- -1 2>/dev/null || true
         left=""
         for p in /proc/[0-9]*; do
             st="$(cat "$p/status" 2>/dev/null)" || continue
-            printf '%s\n' "$st" | grep -qE "^Uid:[[:space:]]+([0-9]+[[:space:]]+)*$BUILD_UID([[:space:]]|\$)" || continue
-            printf '%s\n' "$st" | grep -qE '^State:[[:space:]]+Z' && continue
+            [[ "$nl$st$nl" =~ $re_uid ]] || continue
+            [[ "$nl$st" =~ $re_zombie ]] && continue
             left="$left ${p#/proc/}"
         done
         [ -z "$left" ] && return 0
