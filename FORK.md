@@ -46,18 +46,25 @@ options include expected signing certificate hashes, so the certificate above ca
 `.forgejo/apk-ci.sh`:
 
 1. Clone the dispatched commit.
-2. As an unprivileged user, with no signing key and a scrubbed environment:
-   - merge upstream `main` into it (a merge conflict stops the release);
+2. As an unprivileged user that owns nothing outside the work tree, with no signing key and a scrubbed
+   environment:
+   - merge the reviewed upstream commit recorded in `.forgejo/upstream.sha` (the release stops while upstream
+     `main` is at any other commit, and when the merge conflicts);
    - run the unit tests (failing tests stop the release);
    - build the unsigned release APK.
-3. Stop every process of that user. Zipalign a copy of the APK, then sign it as root with the fork key through a
+3. Stop every process of that user. Stop if the build changed the runner's files that pass environment
+   variables or PATH entries to the release step. Zipalign a copy of the APK, then sign it as root with the fork key through a
    pinned `apksigner.jar`.
 4. Check that the result has exactly one signer with the certificate above. The release step checks its own copy
    of the APK again before it calls the forge.
 5. Upload the APK to a draft release and download it back, then compare the sha256. Push the upstream merge to
-   `main`, then publish.
+   `main`, then publish. The release step uses the `PHONEDRIVE_RELEASE_TOKEN` secret.
 
-`.forgejo/tests/build-mode.sh` tests the signing and signer checks offline. It runs only as root inside a
+New upstream commits reach a release only after review: record the reviewed upstream sha in
+`.forgejo/upstream.sha` and commit it.
+
+`.forgejo/tests/build-mode.sh` tests the signing and signer checks, the build user's limits and the upstream pin
+offline. It runs only as root inside a
 throwaway container (see its header).
 
 ## Fork changes to the app
@@ -68,6 +75,8 @@ throwaway container (see its header).
   system listed, for example the EFI partition after a BIOS boot partition.
 - Rename checks the trimmed name that is actually used.
 - The image list is read again when any drive is ejected, not only Drive 1.
+- Unpack quotes the image name in its root script: a crafted file name inside a ZIP can no longer run commands
+  as root. Control characters in a name inside a ZIP become `_`.
 - JVM tests cover the whole detection pipeline on generated images, the checksum-list lookup behind Verify,
   root command quoting and the small format and path helpers.
 
