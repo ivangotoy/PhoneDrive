@@ -81,11 +81,12 @@ its header). It covers:
 - the upstream pin: the build merges only the reviewed sha;
 - the release step's checks of the build output: source and upstream sha, merge bundle, parents and tree;
 - the release step's forge calls against a local stub (`.forgejo/tests/forge-stub.py`): an intact release, an
-  asset that reads back changed or from another host, a refused push, an existing tag, and a published tag on
-  another commit;
+  asset that reads back changed or from another host, a refused push, an existing release or tag, and a
+  published tag on another commit;
 - `check-release.sh` against the stub's published release: it passes, and it fails on another sha256,
   version or certificate in the release text, an asset on another host, another signer, a tag on another
-  commit, and a local APK with a changed entry.
+  commit, a local APK with a changed entry, a second asset, a tag without the APK's version name, and an
+  `apksigner.jar` that is not the pinned one.
 
 ## Fork changes to the app
 

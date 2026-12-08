@@ -4,7 +4,7 @@
 # refused; the build cannot write the runner's file-command files or a shared Gradle cache; only the reviewed
 # upstream sha is merged. Release mode: the signer and the build output (source and upstream sha, merge bundle,
 # parents, tree) are checked before any forge call; the forge steps (upload, read-back, push, publish, draft
-# cleanup, existing tag) run against forge-stub.py, and so does check-release.sh on the published release.
+# cleanup, existing release or tag) run against forge-stub.py, and so does check-release.sh on the published release.
 #
 #   bash .forgejo/tests/build-mode.sh <repo> [apk-ci.sh under test]
 #
@@ -249,7 +249,7 @@ new="$(upstream_commit relmerge)"
 pin relmerge "$new"
 base="$(git -C "$W/relmerge/src" rev-parse HEAD)"
 if run_build relmerge "$SDK"; then
-    for c in relsrc relnotup relnotpin reltip relpar reltree relgood relsha relurl relpush reltag relpub; do copy_build "$c"; done
+    for c in relsrc relnotup relnotpin reltip relpar reltree relgood relsha relurl relpush relrel reltag relpub; do copy_build "$c"; done
     # 14. an intact merge build passes every check and goes on to the forge
     if ! run_release relmerge "$base" && past_signer relmerge-release.log; then ok "release: merge build passes the build output checks"
     else bad "release: merge build passes the build output checks" relmerge-release; fi
@@ -284,7 +284,7 @@ if run_build relmerge "$SDK"; then
     # release mode against forge-stub.py: the merge is pushed and the release published only after the asset reads
     # back intact; a failure before publishing deletes the draft; an existing tag stops it before any release is made
     mkdir "$W/forge"
-    python3 -I "$SRC/.forgejo/tests/forge-stub.py" "$W/forge" relsha=shadiff relurl=foreignurl reltag=tagexists relpub=tagwrong &
+    python3 -I "$SRC/.forgejo/tests/forge-stub.py" "$W/forge" relsha=shadiff relurl=foreignurl relrel=relexists reltag=tagexists relpub=tagwrong &
     for _ in $(seq 100); do [ -s "$W/forge/port" ] && break; sleep 0.1; done
     forge="http://127.0.0.1:$(cat "$W/forge/port")"
     merge="$(git -C "$W/relmerge/src" rev-parse HEAD)"
@@ -299,11 +299,12 @@ if run_build relmerge "$SDK"; then
         && grep -q "^PATCH .*/releases/1 {\"draft\": false, \"target_commitish\": \"$merge\"}$" "$W/forge/relgood.log" \
         && ! grep -q '^DELETE' "$W/forge/relgood.log"; then ok "release: intact build published, merge pushed"
     else bad "release: intact build published, merge pushed" relgood-release; fi
-    # check-release.sh on the release of case 17 (log check-$1); $2 = local APK, $3 = certificate it expects
+    # check-release.sh on the release of case 17 (log check-$1); $2 = local APK, $3 = certificate it expects,
+    # $4 = tag (default v1.0-ci1); CHECK_SDK = another SDK
     check_release() {
-        ( env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin JAVA_HOME="${JAVA_HOME:-}" ANDROID_HOME="$SDK" SERVER_URL="$forge" \
-            REPOSITORY=test/relgood SIGN_CERT_SHA256="${3:-$CERT_SHA}" \
-            bash "$SRC/.forgejo/check-release.sh" v1.0-ci1 ${2:+"$2"} ) > "$W/check-$1.log" 2>&1
+        ( env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin JAVA_HOME="${JAVA_HOME:-}" ANDROID_HOME="${CHECK_SDK:-$SDK}" \
+            SERVER_URL="$forge" REPOSITORY=test/relgood SIGN_CERT_SHA256="${3:-$CERT_SHA}" \
+            bash "$SRC/.forgejo/check-release.sh" "${4:-v1.0-ci1}" ${2:+"$2"} ) > "$W/check-$1.log" 2>&1
     }
     stub_fault() { curl -sS -X POST "$forge/fault/relgood/$1" >/dev/null; }
     built="$W/relmerge/src/.ci-out/app.apk"
@@ -318,7 +319,8 @@ EOF2
     then ok "check-release: published release and its build pass"
     else bad "check-release: published release and its build pass" check-ok; fi
     # 19. check-release.sh fails on a release text with another sha256, certificate or version, an asset on another
-    #     host, an APK signed by another key than the one named, a tag on another commit, a local APK with another entry
+    #     host, an APK signed by another key than the one named, a tag on another commit, a local APK with another
+    #     entry, a second asset, a tag without the APK's versionName, an apksigner.jar that is not the pinned one
     stub_fault bodysha; check_release bodysha || true
     stub_fault bodyversion; check_release version || true
     stub_fault foreignurl; check_release url || true
@@ -326,6 +328,11 @@ EOF2
     stub_fault "cert:$OTHER_SHA"; check_release cert "" "$OTHER_SHA" || true
     stub_fault tagwrong; check_release tag || true
     stub_fault none; check_release entry "$W/changed.apk" || true
+    stub_fault twoassets; check_release assets || true
+    stub_fault anytag; check_release tagname "" "" v2.0-ci1 || true
+    mkdir -p "$W/badjar/build-tools/37.0.0/lib"
+    { cat "$SDK/build-tools/37.0.0/lib/apksigner.jar"; printf x; } > "$W/badjar/build-tools/37.0.0/lib/apksigner.jar"
+    stub_fault none; CHECK_SDK="$W/badjar" check_release jar || true
     if grep -q "^FAIL: asset sha256 .* is not the one in the release text" "$W/check-bodysha.log" \
         && grep -q "^FAIL: the release text names another package or version" "$W/check-version.log" \
         && grep -q "^FAIL: asset URL http://example.invalid/.* is not on" "$W/check-url.log" \
@@ -333,9 +340,12 @@ EOF2
         && grep -q "^FAIL: signer certificate $CERT_SHA is not $OTHER_SHA" "$W/check-cert.log" \
         && grep -q "^FAIL: tag v1.0-ci1 points at f\{40\}" "$W/check-tag.log" \
         && grep -q "^differs: AndroidManifest.xml$" "$W/check-entry.log" && grep -q "^FAIL: entries outside" "$W/check-entry.log" \
-        && ! grep -q "^release v1.0-ci1 checked" "$W"/check-{bodysha,version,url,certline,cert,tag,entry}.log
-    then ok "check-release: other sha256, version, asset host, certificate, signer, tag commit or entry fails"
-    else bad "check-release: other sha256, version, asset host, certificate, signer, tag commit or entry fails" check-cert; fi
+        && grep -q "^FAIL: release v1.0-ci1: not published with exactly one asset" "$W/check-assets.log" \
+        && grep -q "^FAIL: tag v2.0-ci1 does not carry versionName 1.0$" "$W/check-tagname.log" \
+        && grep -q "^FAIL: .*/apksigner.jar is not the apksigner.jar pinned in apk-ci.sh$" "$W/check-jar.log" \
+        && ! grep -q "checked$" "$W"/check-{bodysha,version,url,certline,cert,tag,entry,assets,tagname,jar}.log
+    then ok "check-release: other sha256, version, asset host, certificate, signer, tag commit, entry, asset count, tag name or apksigner.jar fails"
+    else bad "check-release: other sha256, version, asset host, certificate, signer, tag commit, entry, asset count, tag name or apksigner.jar fails" check-cert; fi
     # 20. the asset reads back with other bytes, or its download URL is on another host
     if ! run_release relsha "$base" "$forge" && draft_deleted relsha "downloaded asset sha256 differs" \
         && ! run_release relurl "$base" "$forge" && draft_deleted relurl "asset download URL is not on"
@@ -348,10 +358,12 @@ EOF2
     if ! run_release relpush "$base" "$forge" && draft_deleted relpush "push of the merge failed"
     then ok "release: refused push of the merge: draft deleted, nothing published"
     else bad "release: refused push of the merge: draft deleted, nothing published" relpush-release; fi
-    # 22. the tag exists already
-    if ! run_release reltag "$base" "$forge" && grep -q "tag v1.0-ci1 exists" "$W/reltag-release.log" \
-        && ! grep -q '^POST' "$W/forge/reltag.log"; then ok "release: existing tag: no release made"
-    else bad "release: existing tag: no release made" reltag-release; fi
+    # 22. a release of the tag exists already (the tag does not), or the tag exists already
+    if ! run_release relrel "$base" "$forge" && grep -q "release v1.0-ci1 exists" "$W/relrel-release.log" \
+        && ! grep -q '^POST' "$W/forge/relrel.log" \
+        && ! run_release reltag "$base" "$forge" && grep -q "tag v1.0-ci1 exists" "$W/reltag-release.log" \
+        && ! grep -q '^POST' "$W/forge/reltag.log"; then ok "release: existing release or tag: no release made"
+    else bad "release: existing release or tag: no release made" relrel-release; fi
     # 23. the published tag points at another commit: fails, and the published release is left for a person
     if ! run_release relpub "$base" "$forge" && grep -q "published tag v1.0-ci1 points at f\{40\}, expected $merge" "$W/relpub-release.log" \
         && ! grep -q '^DELETE' "$W/forge/relpub.log"; then ok "release: published tag on another commit fails"

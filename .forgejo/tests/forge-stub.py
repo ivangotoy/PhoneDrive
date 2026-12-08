@@ -6,11 +6,14 @@ Listens on 127.0.0.1 (port written to <dir>/port), keeps one release per repo te
 request to <dir>/<name>.log as "METHOD path" (PATCH and POST /releases add their JSON body). Faults:
   shadiff     the asset download returns other bytes
   foreignurl  the asset browser_download_url is on another host (on the asset and on the published release)
+  relexists   a release of the tag exists before the release is made (the tag itself does not)
   tagexists   the tag exists before the release is made
   tagwrong    the published tag points at another commit
   bodysha     the published release text names another APK sha256
   bodyversion the published release text names another versionName
   cert:<sha>  the published release text names signing certificate <sha>
+  twoassets   the published release has a second asset
+  anytag      the published release answers for any tag, its asset and release text named after that tag
 POST /fault/<name>/<fault> sets the fault of repo test/<name> (none: no fault), POST /shutdown stops the stub.
 """
 import email
@@ -73,9 +76,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(404, {"message": "no asset"})
                 return self.reply(200, raw=rel["asset"] + (b"x" if fault == "shadiff" else b""))
             if method == "GET" and rest[:2] == ["releases", "tags"]:
-                if not rel or rel["draft"] or rel["tag"] != rest[2]:
+                if fault == "relexists":
+                    return self.reply(200, {"id": 9, "tag_name": rest[2], "draft": False})
+                if not rel or rel["draft"] or (rel["tag"] != rest[2] and fault != "anytag"):
                     return self.reply(404, {"message": "no release"})
-                body = rel["body"]
+                body, asset_name = rel["body"], rel["asset_name"]
+                if fault == "anytag":
+                    asset_name = f"PhoneDrive-{rest[2]}.apk"
+                    body = body.replace(rel["asset_name"], asset_name)
                 if fault == "bodysha":
                     body = re.sub("APK sha256: [0-9a-f]{64}", "APK sha256: " + "0" * 64, body)
                 if fault == "bodyversion":
@@ -83,9 +91,11 @@ class Handler(BaseHTTPRequestHandler):
                 if fault.startswith("cert:"):
                     body = re.sub("Signing certificate sha256: [0-9a-f]{64}", "Signing certificate sha256: " + fault[5:], body)
                 host = "http://example.invalid" if fault == "foreignurl" else base
-                return self.reply(200, {"tag_name": rel["tag"], "draft": False, "prerelease": False, "body": body,
-                                        "assets": [{"id": 7, "name": rel["asset_name"],
-                                                    "browser_download_url": f"{host}/attachments/{name}"}]})
+                assets = [{"id": 7, "name": asset_name, "browser_download_url": f"{host}/attachments/{name}"}]
+                if fault == "twoassets":
+                    assets.append({"id": 8, "name": "notes.txt", "browser_download_url": f"{host}/attachments/x"})
+                return self.reply(200, {"tag_name": rest[2], "draft": False, "prerelease": False, "body": body,
+                                        "assets": assets})
             if method == "GET" and rest[0] == "tags":
                 if fault == "tagexists":
                     return self.reply(200, {"name": rest[1], "commit": {"sha": "0" * 40}})
