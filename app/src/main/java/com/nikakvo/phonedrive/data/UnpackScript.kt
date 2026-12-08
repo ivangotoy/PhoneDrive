@@ -18,4 +18,7 @@ internal object UnpackScript {
         mv "${'$'}T" "${'$'}F" || exit 1
         exit 0
     """.trimIndent()
+
+    /** [name] with every control character (newline, tab, ...) as '_': a line-based list must see one name per line. */
+    fun cleanName(name: String): String = name.map { if (it.isISOControl()) '_' else it }.joinToString("")
 }

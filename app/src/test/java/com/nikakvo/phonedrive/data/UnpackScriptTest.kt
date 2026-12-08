@@ -51,4 +51,10 @@ class UnpackScriptTest {
         assertEquals("data", File(cwd, "images/ubuntu 24.04.img").readText())
         assertFalse(File(cwd, "images/.phonedrive-unpack-ubuntu 24.04.img.part").exists())
     }
+
+    @Test fun controlCharactersLeaveUnpackNames() {
+        assertEquals("a_1|2|init.img", PackedFiles.outName("x.zip", Packed.ZIP, "dir/a\n1|2|init.img", emptyList()))
+        assertEquals("b_c.iso", PackedFiles.outName("b\tc.iso.gz", Packed.GZIP, null, emptyList()))
+        assertEquals("ubuntu 24.04.img", PackedFiles.outName("ubuntu 24.04.img.xz", Packed.XZ, null, emptyList()))
+    }
 }

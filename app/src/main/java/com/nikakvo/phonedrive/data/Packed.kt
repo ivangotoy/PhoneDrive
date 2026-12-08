@@ -37,6 +37,7 @@ object PackedFiles {
             else input.substringBeforeLast('.').ifEmpty { input } + "-unpacked" +
                 (input.substringAfterLast('.', "").let { e -> if (e.isNotEmpty() && imageExts.contains(".$e".lowercase())) ".$e" else "" })
         }
+        base = UnpackScript.cleanName(base)
         if (base.isBlank()) base = "unpacked"
         if (!hasExt(base)) base += ".img"
         val lower = taken.map { it.lowercase() }.toSet()
