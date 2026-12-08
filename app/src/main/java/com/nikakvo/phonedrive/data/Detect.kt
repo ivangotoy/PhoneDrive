@@ -53,8 +53,11 @@ object Detect {
 
     fun isChecksumFile(name: String) = checksumName.matches(name)
 
+    /** Byte ranges reader used by [detect]: root by default, a plain file reader in the JVM tests (fork). */
+    internal var read: suspend (String, List<Triple<String, Long, Int>>) -> Map<String, ByteArray> = ::rootRead
+
     /** Reads byte ranges of [path] as hex, one "key=hex" line per range. Offsets are computed in Kotlin. */
-    private suspend fun read(path: String, ranges: List<Triple<String, Long, Int>>): Map<String, ByteArray> {
+    private suspend fun rootRead(path: String, ranges: List<Triple<String, Long, Int>>): Map<String, ByteArray> {
         if (ranges.isEmpty()) return emptyMap()
         val cmd = buildString {
             append("F=").append(q(path)).append('\n')
