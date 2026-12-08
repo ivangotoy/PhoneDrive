@@ -120,14 +120,16 @@ run_build() {
         SIGN_KEY_PASSWORD=testpass SIGN_CERT_SHA256="$cert" \
         bash "$r/.forgejo/apk-ci.sh" build src ) > "$W/$1.log" 2>&1
 }
-# release mode on the build of case $1 (run it before the next make_repo: it checks the upstream sha)
+# release mode on the build of case $1 (run it before the next make_repo: it checks the upstream sha); $2 = the
+# dispatched commit when the build merged upstream (HEAD of the work tree is then the merge)
 run_release() {
     local r="$W/$1/src"
     git clone -q --bare "$r" "$W/$1/origin.git"
+    [ -z "${2:-}" ] || git -C "$W/$1/origin.git" update-ref refs/heads/main "$2"
     git config --system url."$W/$1/origin.git".insteadOf "http://127.0.0.1:9/test/$1.git"
     ( cd "$W/$1" && env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin JAVA_HOME="${JAVA_HOME:-}" ANDROID_HOME="$SDK" \
         RELEASE_TOKEN=test-token RUN_NUMBER=1 SERVER_URL=http://127.0.0.1:9 REPOSITORY="test/$1" \
-        BASE_SHA="$(git -C "$r" rev-parse HEAD)" SIGN_CERT_SHA256="$CERT_SHA" \
+        BASE_SHA="${2:-$(git -C "$r" rev-parse HEAD)}" SIGN_CERT_SHA256="$CERT_SHA" \
         bash "$r/.forgejo/apk-ci.sh" release src ) > "$W/$1-release.log" 2>&1
 }
 signer_refused() { grep -q "is not SIGN_CERT_SHA256" "$W/$1"; }
@@ -231,6 +233,49 @@ pin pinnew "$new"
 if run_build pinnew "$SDK" && [ "$(sed -n 2p "$W/pinnew/src/.ci-out/src")" = "$new" ] \
     && [ -f "$W/pinnew/src/upstream-pinnew" ]; then ok "reviewed upstream sha: build merges it"
 else bad "reviewed upstream sha: build merges it" pinnew; fi
+
+# release mode on a merge build: the build output is data of the build user and is checked before any forge call
+# (it must stop only at the closed port when intact). Copies of one build get one tampered piece each.
+refused_before_forge() { grep -q "$2" "$W/$1-release.log" && ! grep -q "exists (or the check failed)" "$W/$1-release.log"; }
+copy_build() { cp -a "$W/relmerge" "$W/$1"; }
+make_repo relmerge none
+up_old="$(git -C "$W/relmerge/src" rev-parse HEAD~1)"
+new="$(upstream_commit relmerge)"
+pin relmerge "$new"
+base="$(git -C "$W/relmerge/src" rev-parse HEAD)"
+if run_build relmerge "$SDK"; then
+    for c in relsrc relnotup relnotpin reltip relpar reltree; do copy_build "$c"; done
+    # 14. an intact merge build passes every check and goes on to the forge
+    if ! run_release relmerge "$base" && past_signer relmerge-release.log; then ok "release: merge build passes the build output checks"
+    else bad "release: merge build passes the build output checks" relmerge-release; fi
+    # 15. a malformed source sha, an upstream sha that is not on upstream main, and one that is but is not the pin
+    printf 'x\n%s\n' "$new" > "$W/relsrc/src/.ci-out/src"
+    o="$W/relnotup/src/.ci-out/src"; printf '%s\n%s\n' "$(sed -n 1p "$o")" "$(git -C "$W/relnotup/src" rev-parse HEAD~1)" > "$o"
+    o="$W/relnotpin/src/.ci-out/src"; printf '%s\n%s\n' "$(sed -n 1p "$o")" "$up_old" > "$o"
+    if ! run_release relsrc "$base" && refused_before_forge relsrc "bad source sha" \
+        && ! run_release relnotup "$base" && refused_before_forge relnotup "is not on upstream main" \
+        && ! run_release relnotpin "$base" && refused_before_forge relnotpin "is not the reviewed sha"
+    then ok "release: bad source sha, upstream sha off upstream main or not the pin refused before the forge"
+    else bad "release: bad source sha, upstream sha off upstream main or not the pin refused before the forge" relnotup-release; fi
+    # 16. a merge bundle whose tip is not the built sha, a merge with its parents swapped, and a merge with the
+    #     right parents but another tree
+    printf '%s\n%s\n' "$new" "$new" > "$W/reltip/src/.ci-out/src"
+    # replaces the bundle and the source sha of copy $1 by a commit of tree $2 with parents $3 $4
+    fake_merge() {
+        local r="$W/$1/src" merge fake; merge="$(git -C "$r" rev-parse HEAD)"
+        fake="$(git -C "$r" commit-tree "$2" -p "$3" -p "$4" -m fake)"
+        git -C "$r" update-ref refs/heads/main "$fake"; rm -f "$r/.ci-out/merge.bundle"
+        git -C "$r" bundle create -q "$r/.ci-out/merge.bundle" "$base..main"; git -C "$r" update-ref refs/heads/main "$merge"
+        printf '%s\n%s\n' "$fake" "$new" > "$r/.ci-out/src"
+    }
+    fake_merge relpar "$(git -C "$W/relpar/src" rev-parse "HEAD^{tree}")" "$new" "$base"
+    fake_merge reltree "$base^{tree}" "$base" "$new"
+    if ! run_release reltip "$base" && refused_before_forge reltip "bundle tip differs" \
+        && ! run_release relpar "$base" && refused_before_forge relpar "merge parents differ" \
+        && ! run_release reltree "$base" && refused_before_forge reltree "merge tree differs"
+    then ok "release: merge bundle with another tip, parents or tree refused before the forge"
+    else bad "release: merge bundle with another tip, parents or tree refused before the forge" reltree-release; fi
+else bad "release: merge build for the build output checks" relmerge; fi
 
 [ "$FAIL" = 0 ] && echo "ALL PASS" || echo "SOME FAILED"
 exit "$FAIL"
