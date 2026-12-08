@@ -83,6 +83,16 @@ EOF
     git -C "$r" add -A
     git -C "$r" commit -q -m "case $1"
     rm -rf "$W/upstream.git"; git clone -q --bare "$r" "$W/upstream.git"
+    pin "$1" "$(git -C "$r" rev-parse HEAD)"
+}
+# records $2 as the reviewed upstream sha of case $1
+pin() { printf '%s\n' "$2" > "$W/$1/src/.forgejo/upstream.sha"; git -C "$W/$1/src" add .forgejo/upstream.sha
+    git -C "$W/$1/src" commit -q -m "upstream $2"; }
+# adds a commit to upstream main and prints its sha
+upstream_commit() {
+    rm -rf "$W/upc"; git clone -q "$W/upstream.git" "$W/upc"
+    printf '%s\n' "$1" > "$W/upc/upstream-$1"; git -C "$W/upc" add -A; git -C "$W/upc" commit -q -m "upstream $1"
+    git -C "$W/upc" push -q origin main; git -C "$W/upc" rev-parse HEAD; rm -rf "$W/upc"
 }
 
 # zipalign that leaves a process behind which replaces the signed APK after build mode returned
@@ -206,6 +216,21 @@ else bad "runner PATH file replaced by the build: build refuses, no app.apk" env
 make_repo cachewrite cachewrite
 if run_build cachewrite "$SDK" && [ ! -e /ci/gradle/caches/modules-2/planted ]; then ok "shared Gradle cache: the build cannot write it"
 else bad "shared Gradle cache: the build cannot write it" cachewrite; fi
+
+# 12. upstream main moved past the reviewed sha: build refuses and names the new sha, no APK
+make_repo moved none
+new="$(upstream_commit moved)"
+if ! run_build moved "$SDK" && grep -q "upstream main is at $new, not at the reviewed" "$W/moved.log" \
+    && [ ! -e "$W/moved/src/.ci-out/unsigned.apk" ]; then ok "upstream moved past the reviewed sha: build refuses, names it"
+else bad "upstream moved past the reviewed sha: build refuses, names it" moved; fi
+
+# 13. a newly reviewed upstream sha: build merges exactly that commit
+make_repo pinnew none
+new="$(upstream_commit pinnew)"
+pin pinnew "$new"
+if run_build pinnew "$SDK" && [ "$(sed -n 2p "$W/pinnew/src/.ci-out/src")" = "$new" ] \
+    && [ -f "$W/pinnew/src/upstream-pinnew" ]; then ok "reviewed upstream sha: build merges it"
+else bad "reviewed upstream sha: build merges it" pinnew; fi
 
 [ "$FAIL" = 0 ] && echo "ALL PASS" || echo "SOME FAILED"
 exit "$FAIL"

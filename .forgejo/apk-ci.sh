@@ -4,7 +4,7 @@
 #   apk-ci.sh build <workdir>       root in the job container: runs build-user as an unprivileged
 #                                   user with a scrubbed environment (no signing key), then signs
 #                                   the APK with the fork key and the pinned apksigner.jar
-#   apk-ci.sh build-user <workdir>  unprivileged: merge upstream main, run the unit tests, build
+#   apk-ci.sh build-user <workdir>  unprivileged: merge the reviewed upstream sha, run the unit tests, build
 #                                   the unsigned release APK -> $OUT/unsigned.apk
 #   apk-ci.sh release <workdir>     forge token: check the APK signer -> draft release -> upload ->
 #                                   download back and compare sha256 -> push the merge to main -> publish
@@ -17,6 +17,9 @@ export GIT_HTTP_LOW_SPEED_LIMIT="${GIT_HTTP_LOW_SPEED_LIMIT:-1024}" GIT_HTTP_LOW
 MODE="${1:?mode}"; WORK="$(cd "${2:?workdir}" && pwd)"
 UPSTREAM_URL=https://github.com/nikakvo/PhoneDrive.git
 UPSTREAM_BRANCH=main
+# the upstream commit the fork has reviewed: a release merges exactly this one and refuses while upstream
+# main is anywhere else (review the new upstream commits, then record the new sha here)
+UPSTREAM_PIN=.forgejo/upstream.sha
 # the build uid owns nothing outside its work tree: shared caches and the SDK are read-only for it
 BUILD_UID=1001
 # shared Gradle home of the runner, used read-only: wrapper distribution and dependency cache
@@ -93,9 +96,12 @@ if [ "$MODE" = build-user ]; then
     GIT_AUTHOR_NAME="${MERGE_AUTHOR_NAME:-apk-ci}" GIT_AUTHOR_EMAIL="${MERGE_AUTHOR_EMAIL:-apk-ci@localhost}"
     export GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
 
-    log "merging $UPSTREAM_URL $UPSTREAM_BRANCH"
+    UP_SHA="$(cat "$UPSTREAM_PIN" 2>/dev/null)" || true
+    [[ "$UP_SHA" =~ ^[0-9a-f]{40}$ ]] || die "$UPSTREAM_PIN does not hold the reviewed upstream sha (40 hex)"
+    log "merging $UPSTREAM_URL $UPSTREAM_BRANCH at the reviewed $UP_SHA"
     git fetch -q --no-tags "$UPSTREAM_URL" "+refs/heads/$UPSTREAM_BRANCH:refs/ci/upstream"
-    UP_SHA="$(git rev-parse refs/ci/upstream)"
+    UP_HEAD="$(git rev-parse refs/ci/upstream)"
+    [ "$UP_HEAD" = "$UP_SHA" ] || die "upstream $UPSTREAM_BRANCH is at $UP_HEAD, not at the reviewed $UP_SHA: review the upstream changes, then record $UP_HEAD in $UPSTREAM_PIN"
     if git merge-base --is-ancestor "$UP_SHA" HEAD; then
         log "upstream $UP_SHA already merged"
     else
@@ -242,6 +248,7 @@ regular "$OUT/src"; regular "$OUT/app.apk"
 [[ "$UP_SHA" =~ ^[0-9a-f]{40}$ ]] || die "bad upstream sha"
 git fetch -q --no-tags "$UPSTREAM_URL" "$UPSTREAM_BRANCH"
 git merge-base --is-ancestor "$UP_SHA" FETCH_HEAD || die "$UP_SHA is not on upstream $UPSTREAM_BRANCH"
+[ "$UP_SHA" = "$(git show "$BASE_SHA:$UPSTREAM_PIN" | tr -d '[:space:]')" ] || die "built upstream $UP_SHA is not the reviewed sha in $UPSTREAM_PIN"
 if [ "$SRC_SHA" != "$BASE_SHA" ]; then
     regular "$OUT/merge.bundle"
     git fetch -q "$OUT/merge.bundle" "main:refs/ci/merge"
