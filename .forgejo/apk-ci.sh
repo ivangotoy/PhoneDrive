@@ -6,8 +6,8 @@
 #                                   the APK with the fork key and the pinned apksigner.jar
 #   apk-ci.sh build-user <workdir>  unprivileged: merge upstream main, run the unit tests, build
 #                                   the unsigned release APK -> $OUT/unsigned.apk
-#   apk-ci.sh release <workdir>     forge token: draft release -> upload -> download back and
-#                                   compare sha256 -> push the merge to main -> publish
+#   apk-ci.sh release <workdir>     forge token: check the APK signer -> draft release -> upload ->
+#                                   download back and compare sha256 -> push the merge to main -> publish
 #
 # The release step runs this script as fetched from the dispatched commit, never the copy in the
 # build workspace. A failure before publish deletes the draft.
@@ -23,6 +23,7 @@ OUT="$WORK/.ci-out"
 SIGN_CERT_SHA256="${SIGN_CERT_SHA256:-76061b53a09f2859dcd168ef137cd5eaed3da18052bafe126556e6d488a48447}"
 APKSIGNER_JAR=/opt/android-sdk/build-tools/37.0.0/lib/apksigner.jar
 APKSIGNER_JAR_SHA256=2defad215d7ff52968a409cde528cdaef7918b115e276b8e3378ca7a178e4180
+JAVA="${JAVA_HOME_21:-${JAVA_HOME:-/usr}}/bin/java"
 
 log() { printf '==> %s\n' "$*" >&2; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -30,6 +31,24 @@ sha() { sha256sum "$1" | cut -d' ' -f1; }
 jget() { python3 -I -c 'import json,sys;d=json.load(sys.stdin)
 for k in sys.argv[1].split("."): d=d[int(k)] if k.isdigit() else d[k]
 print(d)' "$1"; }
+# the pinned apksigner.jar, copied into the root-only dir $1 and checked there
+pinned_jar() {
+    cp -- "$APKSIGNER_JAR" "$1/apksigner.jar"
+    [ "$(sha "$1/apksigner.jar")" = "$APKSIGNER_JAR_SHA256" ] || die "$APKSIGNER_JAR is not the pinned apksigner.jar"
+}
+# fails unless APK $1 verifies with exactly one signer whose certificate is SIGN_CERT_SHA256; $2 = root-only dir
+# holding the pinned jar (pinned_jar). java never sees RELEASE_TOKEN.
+check_signer() {
+    local apk="$1" dir="$2" cert
+    [[ "$SIGN_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]] || die "SIGN_CERT_SHA256 is not a SHA-256 digest"
+    (cd "$dir" && env -u RELEASE_TOKEN "$JAVA" -Djava.io.tmpdir="$dir" -jar "$dir/apksigner.jar" verify \
+        --print-certs --verbose "$apk") > "$dir/verify" 2>&1 \
+        || { cat "$dir/verify" >&2; die "the signed APK does not verify"; }
+    grep -qx 'Verifies' "$dir/verify" && grep -qx 'Number of signers: 1' "$dir/verify" \
+        || { cat "$dir/verify" >&2; die "the signed APK does not have exactly one signer"; }
+    cert="$(sed -n 's/^.*[Ss]igner.*: certificate SHA-256 digest: \([0-9a-f]\{64\}\)$/\1/p' "$dir/verify" | sort -u)"
+    [ "$cert" = "$SIGN_CERT_SHA256" ] || die "signer certificate ${cert:-(none)} is not SIGN_CERT_SHA256 $SIGN_CERT_SHA256: nothing is published"
+}
 build_tool() { printf '%s\n' "${ANDROID_HOME:-/opt/android-sdk}"/build-tools/*/"$1" | sort -V | tail -n1; }
 # SDK binaries are writable by the build user, so they are build output: run them as that user
 # with an empty environment
@@ -136,9 +155,7 @@ if [ "$MODE" = build ]; then
     cp -- "$ALIGN_DIR/out.apk" "$SIGN_DIR/aligned.apk"; rm -rf "$ALIGN_DIR"
     # zipalign may have left a process behind: none may outlive this step and touch $OUT
     kill_builder
-    cp -- "$APKSIGNER_JAR" "$SIGN_DIR/apksigner.jar"
-    [ "$(sha "$SIGN_DIR/apksigner.jar")" = "$APKSIGNER_JAR_SHA256" ] || die "$APKSIGNER_JAR is not the pinned apksigner.jar"
-    JAVA="${JAVA_HOME_21:-${JAVA_HOME:-/usr}}/bin/java"
+    pinned_jar "$SIGN_DIR"
     (umask 077; printf '%s' "$SIGN_KEYSTORE_B64" | base64 -d > "$SIGN_DIR/fork.p12") || die "SIGN_KEYSTORE_B64 is not base64"
     (cd "$SIGN_DIR" && SIGN_STORE_PASSWORD="$SIGN_STORE_PASSWORD" SIGN_KEY_PASSWORD="$SIGN_KEY_PASSWORD" \
         "$JAVA" -Djava.io.tmpdir="$SIGN_DIR" -jar "$SIGN_DIR/apksigner.jar" sign \
@@ -146,18 +163,12 @@ if [ "$MODE" = build ]; then
         --ks-pass env:SIGN_STORE_PASSWORD --key-pass env:SIGN_KEY_PASSWORD \
         --out "$SIGN_DIR/signed.apk" "$SIGN_DIR/aligned.apk") >&2 || die "apksigner sign failed"
     rm -f -- "$SIGN_DIR/fork.p12"
-    (cd "$SIGN_DIR" && "$JAVA" -Djava.io.tmpdir="$SIGN_DIR" -jar "$SIGN_DIR/apksigner.jar" verify \
-        --print-certs --verbose "$SIGN_DIR/signed.apk") > "$SIGN_DIR/verify" 2>&1 \
-        || { cat "$SIGN_DIR/verify" >&2; die "the signed APK does not verify"; }
-    grep -qx 'Verifies' "$SIGN_DIR/verify" && grep -qx 'Number of signers: 1' "$SIGN_DIR/verify" \
-        || { cat "$SIGN_DIR/verify" >&2; die "the signed APK does not have exactly one signer"; }
-    CERT="$(sed -n 's/^.*[Ss]igner.*: certificate SHA-256 digest: \([0-9a-f]\{64\}\)$/\1/p' "$SIGN_DIR/verify" | sort -u)"
-    [ "$CERT" = "$SIGN_CERT_SHA256" ] || die "signer certificate ${CERT:-(none)} is not SIGN_CERT_SHA256 $SIGN_CERT_SHA256: nothing is published"
+    check_signer "$SIGN_DIR/signed.apk" "$SIGN_DIR"
     # $OUT belongs to the build user: never write through a symlink it planted
     [ -d "$OUT" ] && [ ! -L "$OUT" ] || die "$OUT is not a directory"
     rm -f -- "$OUT/app.apk"
     cp -- "$SIGN_DIR/signed.apk" "$OUT/app.apk"
-    log "signed $OUT/app.apk, certificate SHA-256 $CERT, sha256 $(sha "$OUT/app.apk")"
+    log "signed $OUT/app.apk, certificate SHA-256 $SIGN_CERT_SHA256, sha256 $(sha "$OUT/app.apk")"
     exit 0
 fi
 
@@ -209,6 +220,12 @@ fi
 APK_SRC="$REL/app.apk"
 cp "$OUT/app.apk" "$APK_SRC"
 chmod 0644 "$APK_SRC"
+# the release step does not trust the build output: the copy it publishes must carry the fork certificate
+VERIFY_DIR="$AUTH_DIR/verify"
+mkdir -m 0700 "$VERIFY_DIR"
+pinned_jar "$VERIFY_DIR"
+check_signer "$APK_SRC" "$VERIFY_DIR"
+log "signer certificate $SIGN_CERT_SHA256"
 
 BADGING="$(setpriv --reuid="$BUILD_UID" --regid="$BUILD_UID" --clear-groups \
     env -i "$(build_tool aapt2)" dump badging /dev/stdin < "$APK_SRC" | sed -n 1p)"

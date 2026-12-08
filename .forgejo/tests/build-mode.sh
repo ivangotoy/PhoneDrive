@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Regression tests for the root signing step of apk-ci.sh build mode: whatever the build user leaves in
-# $OUT (symlinks, a process) must not redirect root's write of the signed APK or replace it afterwards.
+# $OUT (symlinks, a process) must not redirect root's write of the signed APK or replace it afterwards, and an
+# APK signed with another certificate is refused. Release mode must check the signer before any forge call.
 #
 #   bash .forgejo/tests/build-mode.sh <repo> [apk-ci.sh under test]
 #
 # Build mode ends with `kill -9 -1` as uid 1000, so this runs ONLY as root inside a throwaway container with
 # its own PID namespace (no network) and the Android SDK at /opt/android-sdk.
 # Offline: the upstream URL points at a local repo, the "Gradle build" is a fake gradlew that links a
-# minimal APK with aapt2, and the key is a throwaway PKCS12 key made here.
+# minimal APK with aapt2, and the keys are throwaway PKCS12 keys made here. Release mode clones a local bare repo
+# and its forge is a closed local port, so it always stops at the first API call.
 set -euo pipefail
 SRC="$(cd "${1:?repo}" && pwd)"
 CI="${2:-$SRC/.forgejo/apk-ci.sh}"
@@ -30,6 +32,11 @@ SIGN_KEYSTORE_B64="$(base64 -w0 "$W/key.p12")"
 CERT_SHA="$(keytool -list -v -keystore "$W/key.p12" -storepass testpass -alias test \
     | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')"
 [[ "$CERT_SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "cannot read the test certificate digest" >&2; exit 2; }
+keytool -genkeypair -keystore "$W/other.p12" -storetype PKCS12 -alias other -keyalg RSA -keysize 2048 \
+    -dname CN=other -validity 2 -storepass testpass -keypass testpass >/dev/null 2>&1
+OTHER_SHA="$(keytool -list -v -keystore "$W/other.p12" -storepass testpass -alias other \
+    | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')"
+[[ "$OTHER_SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "cannot read the other certificate digest" >&2; exit 2; }
 
 printf 'victim\n' > "$W/victim"; chmod 644 "$W/victim"
 mkdir -p "$W/elsewhere"; chown 1000:1000 "$W/elsewhere"
@@ -82,13 +89,25 @@ EOF
 }
 
 run_build() {
-    local r="$W/$1/src" sdk="$2"
+    local r="$W/$1/src" sdk="$2" cert="${3:-$CERT_SHA}"
     ( cd "$W/$1" && env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin JAVA_HOME="${JAVA_HOME:-}" ANDROID_HOME="$sdk" \
         BASE_SHA="$(git -C "$r" rev-parse HEAD)" MERGE_AUTHOR_NAME=test MERGE_AUTHOR_EMAIL=test@example.invalid \
         SIGN_KEYSTORE_B64="$SIGN_KEYSTORE_B64" SIGN_KEY_ALIAS=test SIGN_STORE_PASSWORD=testpass \
-        SIGN_KEY_PASSWORD=testpass SIGN_CERT_SHA256="$CERT_SHA" \
+        SIGN_KEY_PASSWORD=testpass SIGN_CERT_SHA256="$cert" \
         bash "$r/.forgejo/apk-ci.sh" build src ) > "$W/$1.log" 2>&1
 }
+# release mode on the build of case $1 (run it before the next make_repo: it checks the upstream sha)
+run_release() {
+    local r="$W/$1/src"
+    git clone -q --bare "$r" "$W/$1/origin.git"
+    git config --system url."$W/$1/origin.git".insteadOf "http://127.0.0.1:9/test/$1.git"
+    ( cd "$W/$1" && env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin JAVA_HOME="${JAVA_HOME:-}" ANDROID_HOME="$SDK" \
+        RELEASE_TOKEN=test-token RUN_NUMBER=1 SERVER_URL=http://127.0.0.1:9 REPOSITORY="test/$1" \
+        BASE_SHA="$(git -C "$r" rev-parse HEAD)" SIGN_CERT_SHA256="$CERT_SHA" \
+        bash "$r/.forgejo/apk-ci.sh" release src ) > "$W/$1-release.log" 2>&1
+}
+signer_refused() { grep -q "is not SIGN_CERT_SHA256" "$W/$1"; }
+past_signer() { grep -q "^==> signer certificate $CERT_SHA" "$W/$1" && grep -q "exists (or the check failed)" "$W/$1"; }
 signed_by_test_key() {
     java -jar "$SDK/build-tools/37.0.0/lib/apksigner.jar" verify --print-certs "$1" 2>/dev/null \
         | grep -q "certificate SHA-256 digest: $CERT_SHA"
@@ -131,6 +150,31 @@ if run_build linger "$W/fakesdk"; then
     if signed_by_test_key "$W/linger/src/.ci-out/app.apk"; then ok "lingering zipalign process: signed APK unchanged"
     else bad "lingering zipalign process: signed APK unchanged" linger; fi
 else bad "lingering zipalign process: build succeeds" linger; fi
+
+# 6. an APK signed with another certificate than SIGN_CERT_SHA256: build mode refuses, no .ci-out/app.apk
+make_repo othercert none
+if ! run_build othercert "$SDK" "$OTHER_SHA" && signer_refused othercert.log \
+    && [ ! -e "$W/othercert/src/.ci-out/app.apk" ]; then ok "another certificate: build refuses, no app.apk"
+else bad "another certificate: build refuses, no app.apk" othercert; fi
+
+# 7. release mode accepts the fork-signed APK and goes on to the forge (closed port: the first API call fails)
+make_repo relok none
+if run_build relok "$SDK"; then
+    if ! run_release relok && past_signer relok-release.log; then ok "release: fork-signed APK passes the signer check"
+    else bad "release: fork-signed APK passes the signer check" relok-release; fi
+else bad "release: build for the release check" relok; fi
+
+# 8. release mode refuses an APK re-signed with another key before any forge call
+make_repo relbad none
+if run_build relbad "$SDK"; then
+    a="$W/relbad/src/.ci-out/app.apk"
+    java -jar "$SDK/build-tools/37.0.0/lib/apksigner.jar" sign --ks "$W/other.p12" --ks-type PKCS12 \
+        --ks-key-alias other --ks-pass pass:testpass --key-pass pass:testpass --out "$W/resigned.apk" "$a"
+    rm -f -- "$a"; cp -- "$W/resigned.apk" "$a"
+    if ! run_release relbad && signer_refused relbad-release.log && ! grep -q "exists (or the check failed)" "$W/relbad-release.log"
+    then ok "release: APK signed with another key refused before the forge"
+    else bad "release: APK signed with another key refused before the forge" relbad-release; fi
+else bad "release: build for the refused release" relbad; fi
 
 [ "$FAIL" = 0 ] && echo "ALL PASS" || echo "SOME FAILED"
 exit "$FAIL"
