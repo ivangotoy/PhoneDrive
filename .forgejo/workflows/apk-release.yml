@@ -37,7 +37,7 @@ jobs:
           bash src/.forgejo/apk-ci.sh build src
       - name: Release (script from the dispatched commit)
         env:
-          RELEASE_TOKEN: ${{ secrets.MODULE_RELEASE_TOKEN }}
+          RELEASE_TOKEN: ${{ secrets.PHONEDRIVE_RELEASE_TOKEN }}
           SERVER_URL: ${{ github.server_url }}
           REPOSITORY: ${{ github.repository }}
           BASE_SHA: ${{ github.sha }}
