@@ -1,0 +1,21 @@
+package com.nikakvo.phonedrive.data
+
+import com.nikakvo.phonedrive.root.RootShell.q
+
+/** Root shell script of [Unpack] (fork). Every name in it is quoted: a ZIP entry name is data from the archive. */
+internal object UnpackScript {
+
+    /**
+     * Gives the unpacked temp file [tmp] the owner, mode and SELinux label of [dir], then renames it to [target].
+     * Exits 17 with "<[outName]> already exists." when [target] appeared meanwhile.
+     */
+    fun finish(tmp: String, target: String, dir: String, outName: String): String = """
+        T=${q(tmp)}; F=${q(target)}
+        [ -e "${'$'}F" ] && { echo ${q("$outName already exists.")}; exit 17; }
+        chown ${'$'}(stat -c '%u:%g' ${q(dir)}) "${'$'}T" 2>/dev/null
+        chmod 0660 "${'$'}T" 2>/dev/null
+        chcon "${'$'}(stat -c %C ${q(dir)})" "${'$'}T" 2>/dev/null || restorecon "${'$'}T" 2>/dev/null
+        mv "${'$'}T" "${'$'}F" || exit 1
+        exit 0
+    """.trimIndent()
+}

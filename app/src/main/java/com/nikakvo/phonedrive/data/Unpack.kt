@@ -185,17 +185,7 @@ object Unpack {
             if (plan.size != null && written != plan.size)
                 fail("The unpacked image has $written bytes, ${plan.size} were expected. The file may be damaged.")
             onProgress(img.size, img.size, written)
-            val fix = RootShell.run(
-                """
-                T=${q(tmp)}; F=${q(target)}
-                [ -e "${'$'}F" ] && { echo "${plan.outName} already exists."; exit 17; }
-                chown ${'$'}(stat -c '%u:%g' ${q(dir)}) "${'$'}T" 2>/dev/null
-                chmod 0660 "${'$'}T" 2>/dev/null
-                chcon "${'$'}(stat -c %C ${q(dir)})" "${'$'}T" 2>/dev/null || restorecon "${'$'}T" 2>/dev/null
-                mv "${'$'}T" "${'$'}F" || exit 1
-                exit 0
-                """.trimIndent()
-            )
+            val fix = RootShell.run(UnpackScript.finish(tmp, target, dir, plan.outName))
             if (!fix.ok) fail(fix.errorText.ifEmpty { "Could not rename the unpacked image." })
             target
         }
