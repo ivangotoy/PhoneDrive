@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.nikakvo.phonedrive.data.Prefs
+import com.nikakvo.phonedrive.data.RootTmp
 import com.nikakvo.phonedrive.root.RootShell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +15,7 @@ class PhoneDriveApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        RootTmp.dir = cacheDir.absolutePath
         RootShell.init()
         prefs = Prefs(this)
         val nm = getSystemService(NotificationManager::class.java)

@@ -104,11 +104,15 @@ its header). It covers:
 - Rename refuses a name with a control character (newline, tab, ...).
 - Each unpack first removes every unpack temp file (`.phonedrive-unpack-*.part`) in the images folder, so a
   temp file left behind when the app was killed or the phone restarted during an unpack does not stay forever.
+- The pid file of a long root job and the scratch file system made while creating an image are kept in the app's
+  own cache folder, not in /data/local/tmp. The adb shell user can write /data/local/tmp, so it could have swapped
+  them for links and made root overwrite or read a file of its choice, or stop a process of its choice on Cancel.
 - JVM tests cover the whole detection pipeline on generated images, the checksum-list lookup behind Verify,
   root command quoting and the small format and path helpers. They also cover how the app reads root shell output
   for the USB gadget, its drives and link state, and for the images folder (file list, free space, sub-folders).
   They also cover Unpack's plan on ZIP, ZIP64, xz and zstd files built in the tests: output name, exact size and
   the refusals. `RootShell.run` goes through a replaceable runner so these tests can feed canned output. The image
-  list, folder picker and unpack temp-file cleanup scripts also run with a real `sh` on test folders.
+  list, folder picker and unpack temp-file cleanup scripts, and Cancel of a long job, also run with a real `sh` on
+  test folders.
 
 To build it yourself, see [BUILD.md](BUILD.md).

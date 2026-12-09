@@ -36,7 +36,7 @@ data class Expected(
 
 object Images {
 
-    private const val JOB = "/data/local/tmp/phonedrive.job"
+    private val JOB: String get() = RootTmp.job
 
     /** Lists the regular, non-hidden files in [userDir], sorted by name. */
     suspend fun list(userDir: String): Result<List<ImageFile>> {
@@ -108,7 +108,7 @@ object Images {
         else Result.failure(Exception(r.errorText.ifEmpty { "Creating the image failed (code ${r.code})." }))
     }
 
-    private const val FS_TMP = "/data/local/tmp/phonedrive-fs.tmp"
+    private val FS_TMP: String get() = RootTmp.fs
 
     private const val STEP_RESERVE = "Reserving the space"
     private const val STEP_MAKE = "Making the file system"
@@ -221,7 +221,7 @@ object Images {
         val result: Result<Unit> = run {
             step(STEP_MAKE)
             if (!RootShell.run("rm -f $t; truncate -s ${part * FsLayout.SECTOR} $t").ok)
-                return@run fail("Could not make the temporary file in /data/local/tmp.")
+                return@run fail("Could not make the temporary file in the app's cache folder.")
             val headSectors: Long
             if (fs == FsLayout.Fs.FAT32) {
                 val layout = runCatching {
