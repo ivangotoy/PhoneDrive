@@ -379,8 +379,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess {
                     _busy.value = Busy(title, false, progress = 1f, step = "Done - ${plan.outName} is ready")
                     delay(500)
-                    if (deleteAfter) Images.delete(img.rootPath)
-                    say("Unpacked to ${plan.outName}" + if (deleteAfter) ", ${img.name} deleted" else "")
+                    // Says "deleted" only when it was, as Delete does (fork).
+                    val deleted = if (deleteAfter) Images.delete(img.rootPath)
+                        .onSuccess { prefs.removeCreated(img.rootPath) }
+                        .fold({ ", ${img.name} deleted" }, { ", ${img.name} could not be deleted: ${it.message}" }) else ""
+                    say("Unpacked to ${plan.outName}$deleted")
                 }
                 .onFailure { say(it.message) }
             _busy.value = null

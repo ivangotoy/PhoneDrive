@@ -107,6 +107,8 @@ its header). It covers:
   no longer disappears from the folder picker, and the phone's shell no longer changes names with a backslash.
 - Unpack drops the dots at the start of the name of the file inside a ZIP (`.disk.img` -> `disk.img`). The image
   list skips names that start with a dot, so the unpacked image used space but could not be seen or deleted.
+- Unpack with "Delete after" says the packed file was deleted only when it was; otherwise it says why it could not
+  be deleted.
 - Each unpack first removes every unpack temp file (`.phonedrive-unpack-*.part`) in the images folder, so a
   temp file left behind when the app was killed or the phone restarted during an unpack does not stay forever.
 - The pid file of a long root job and the scratch file system made while creating an image are kept in the app's
