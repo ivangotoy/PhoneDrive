@@ -56,12 +56,17 @@ object RootShell {
      * `sh -c '<script>'`, otherwise only its first command runs.
      */
     suspend fun runLong(cmd: String, jobFile: String): ShellResult = withContext(Dispatchers.IO) {
+        val wrapped = "sh -c ${q("echo \$\$ > ${q(jobFile)}; exec $cmd")}; rc=\$?; rm -f ${q(jobFile)}; exit \$rc"
+        longRunner(subshell(wrapped))
+    }
+
+    /** The call behind [runLong]: its own libsu root shell by default, a real sh in the JVM tests (fork). */
+    internal var longRunner: (String) -> ShellResult = { script ->
         val shell = Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build()
         try {
             val out = ArrayList<String>()
             val err = ArrayList<String>()
-            val wrapped = "sh -c ${q("echo \$\$ > ${q(jobFile)}; exec $cmd")}; rc=\$?; rm -f ${q(jobFile)}; exit \$rc"
-            val r = shell.newJob().add(subshell(wrapped)).to(out, err).exec()
+            val r = shell.newJob().add(script).to(out, err).exec()
             ShellResult(r.code, out, err)
         } finally {
             runCatching { shell.close() }
