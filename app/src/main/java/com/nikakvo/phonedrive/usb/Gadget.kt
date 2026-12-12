@@ -408,35 +408,36 @@ object Gadget {
         val s = readState()
         val all = s.luns.map { it.index }.ifEmpty { listOf(0) }
         val targets = if (lun == null) all else listOf(lun)
-        val leave = s.drives.none { it.index !in targets }
         val fn = p.function.substringAfterLast('/')
+        // One root call per drive (fork): a drive the PC still holds ends only its own script (exit 3), the other
+        // drives are still emptied. The USB mode goes back only when every drive is empty.
+        val held = targets.map { RootShell.run(clearLunScript(p, it) + "\nexit 0") }.filterNot { it.ok }
+        held.firstOrNull()?.let { return Result.failure(Exception(it.errorText.ifEmpty { "Eject failed." })) }
+        if (s.drives.any { it.index !in targets }) return Result.success(false)
         val r = RootShell.run(
             buildString {
-                targets.forEach { append(clearLunScript(p, it)).append('\n') }
-                if (leave) {
-                    append("sync\n")
-                    append(restoreScript(p, restoreTo, speed0)).append('\n')
-                    // lun.1 can only go once the vendor USB service has taken mass storage out (max ~3 s);
-                    // removing it while active would make the kernel drop the whole USB device.
-                    append(
-                        """
-                        F=${q(p.function)}; G=${q(p.gadget)}
-                        if [ -d ${'$'}F/lun.1 ]; then
-                          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-                            on=0
-                            for l in ${'$'}G/configs/*/*; do
-                              [ -L "${'$'}l" ] && case "${'$'}(readlink "${'$'}l")" in */$fn) on=1 ;; esac
-                            done
-                            [ ${'$'}on = 0 ] && { rmdir ${'$'}F/lun.1 2>/dev/null; break; }
-                            sleep 0.2
-                          done
-                        fi
-                        """.trimIndent()
-                    ).append('\n')
-                }
+                append("sync\n")
+                append(restoreScript(p, restoreTo, speed0)).append('\n')
+                // lun.1 can only go once the vendor USB service has taken mass storage out (max ~3 s);
+                // removing it while active would make the kernel drop the whole USB device.
+                append(
+                    """
+                    F=${q(p.function)}; G=${q(p.gadget)}
+                    if [ -d ${'$'}F/lun.1 ]; then
+                      for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+                        on=0
+                        for l in ${'$'}G/configs/*/*; do
+                          [ -L "${'$'}l" ] && case "${'$'}(readlink "${'$'}l")" in */$fn) on=1 ;; esac
+                        done
+                        [ ${'$'}on = 0 ] && { rmdir ${'$'}F/lun.1 2>/dev/null; break; }
+                        sleep 0.2
+                      done
+                    fi
+                    """.trimIndent()
+                ).append('\n')
                 append("exit 0")
             }
         )
-        return if (r.ok) Result.success(leave) else Result.failure(Exception(r.errorText.ifEmpty { "Eject failed." }))
+        return if (r.ok) Result.success(true) else Result.failure(Exception(r.errorText.ifEmpty { "Eject failed." }))
     }
 }
