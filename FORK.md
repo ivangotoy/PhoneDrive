@@ -108,7 +108,8 @@ its header). It covers:
   own cache folder, not in /data/local/tmp. The adb shell user can write /data/local/tmp, so it could have swapped
   them for links and made root overwrite or read a file of its choice, or stop a process of its choice on Cancel.
 - JVM tests cover the whole detection pipeline on generated images, the checksum-list lookup behind Verify,
-  root command quoting and the small format and path helpers. They also cover how the app reads root shell output
+  root command quoting and the small format and path helpers. They also cover the token and path check of a
+  "Host <image>" home screen shortcut, the one request another app can send to make PhoneDrive host a file. They also cover how the app reads root shell output
   for the USB gadget, its drives and link state, and for the images folder (file list, free space, sub-folders).
   They also cover Unpack's plan on ZIP, ZIP64, xz and zstd files built in the tests: output name, exact size and
   the refusals. `RootShell.run` and `RootShell.runLong` go through replaceable runners so these tests can feed

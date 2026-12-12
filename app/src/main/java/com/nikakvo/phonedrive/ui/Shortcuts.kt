@@ -73,12 +73,7 @@ object Shortcuts {
     }
 
     /** Request from a shortcut: (root path, mode), or null when the intent is not a valid PhoneDrive shortcut. */
-    fun parse(intent: Intent?, token: String): Pair<String, HostMode>? {
-        if (intent?.action != ACTION_HOST) return null
-        if (token.isEmpty() || intent.getStringExtra(EXTRA_TOKEN) != token) return null
-        val path = intent.getStringExtra(EXTRA_PATH)?.takeIf { it.startsWith("/data/media/") && !it.contains("/../") }
-            ?: return null
-        val mode = HostMode.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_MODE) } ?: return null
-        return path to mode
-    }
+    fun parse(intent: Intent?, token: String): Pair<String, HostMode>? = ShortcutRequest.check(
+        intent?.action, token, intent?.getStringExtra(EXTRA_TOKEN), intent?.getStringExtra(EXTRA_PATH), intent?.getStringExtra(EXTRA_MODE),
+    )
 }
