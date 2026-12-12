@@ -103,6 +103,26 @@ class ImagesLongJobTest {
         assertEquals(4096L, f.length())
     }
 
+    /** Like Rename: an image or a new folder whose name holds a control character is refused, nothing is made. */
+    @Test fun createAndNewFolderRefuseControlCharacters() {
+        val refused = "The name cannot contain a line break, tab or other control character"
+        for (n in listOf("a\nb.img", "cr\r.img", "tab\there.img", "nul\u0001.img")) {
+            val r = runBlocking { Images.create(dir.absolutePath, n, mib) }
+            assertEquals(n, refused, r.exceptionOrNull()?.message)
+            assertFalse("image \"$n\" was made", File(dir, n).exists())
+        }
+        for (n in listOf("new\nfolder", "tab\tfolder")) {
+            val r = runBlocking { Images.ensureDir("${dir.absolutePath}/$n") }
+            assertEquals(n, refused, r.exceptionOrNull()?.message)
+            assertFalse("folder \"$n\" was made", File(dir, n).exists())
+        }
+        // A folder that already has such a name keeps working (it was chosen before this check).
+        val old = File(dir, "old\tfolder").also { it.mkdir() }
+        assertTrue(runBlocking { Images.ensureDir(old.absolutePath) }.isSuccess)
+        runBlocking { Images.create(old.absolutePath, "ok.img", mib) }.getOrThrow()
+        assertEquals(mib, File(old, "ok.img").length())
+    }
+
     private fun createFat32(table: FsLayout.Table): Pair<File, List<Int>> {
         val steps = ArrayList<Int>()
         var copied = false

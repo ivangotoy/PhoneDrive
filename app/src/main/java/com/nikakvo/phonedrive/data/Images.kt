@@ -66,10 +66,12 @@ object Images {
     /** Creates the folder with the same owner and SELinux label as its parent, like a normal user folder. */
     suspend fun ensureDir(userDir: String): Result<Unit> {
         val d = Paths.toRoot(userDir)
+        val badName = NewName.hasControl(Paths.name(d))
         val r = RootShell.run(
             """
             D=${q(d)}
             [ -d "${'$'}D" ] && exit 0
+            ${if (badName) "exit 9" else ""}
             mkdir -p "${'$'}D" || exit 1
             P=${'$'}(dirname "${'$'}D")
             chown ${'$'}(stat -c '%u:%g' "${'$'}P") "${'$'}D" 2>/dev/null
@@ -78,7 +80,8 @@ object Images {
             exit 0
             """.trimIndent()
         )
-        return if (r.ok) Result.success(Unit) else Result.failure(Exception("Could not create the folder $userDir"))
+        return if (r.ok) Result.success(Unit)
+        else Result.failure(Exception(if (badName) NewName.CONTROL else "Could not create the folder $userDir"))
     }
 
     /**
@@ -97,6 +100,7 @@ object Images {
      * Fully allocated, so a later write from the PC can never run out of space halfway.
      */
     suspend fun create(userDir: String, fileName: String, bytes: Long): Result<String> {
+        if (NewName.hasControl(fileName)) return Result.failure(Exception(NewName.CONTROL))
         ensureDir(userDir).onFailure { return Result.failure(it) }
         val path = Paths.toRoot(userDir) + "/" + fileName
         val script = "F=" + q(path) + "; " +

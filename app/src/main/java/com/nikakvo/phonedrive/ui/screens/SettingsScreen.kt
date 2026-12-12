@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nikakvo.phonedrive.data.Paths
+import com.nikakvo.phonedrive.data.NewName
 import kotlinx.coroutines.launch
 import com.nikakvo.phonedrive.ui.MainViewModel
 import com.nikakvo.phonedrive.ui.Screen
@@ -234,6 +235,7 @@ private fun NewFolderDialog(existing: List<String>, onDismiss: () -> Unit, onCre
     val problem = when {
         trimmed.isEmpty() -> null
         trimmed.contains('/') -> "The name cannot contain /"
+        NewName.hasControl(trimmed) -> NewName.CONTROL
         trimmed.startsWith(".") -> "The name cannot start with a dot"
         existing.any { it.equals(trimmed, ignoreCase = true) } -> "A folder with this name already exists"
         else -> null
