@@ -310,7 +310,8 @@ object Gadget {
             if [ -e ${'$'}L/cdrom ]; then echo $cd > ${'$'}L/cdrom || { echo "Could not set the CD-ROM flag."; exit 4; }; fi
             echo $ro > ${'$'}L/ro || { echo "Could not set the read-only flag."; exit 5; }
             [ -e ${'$'}L/nofua ] && echo $nf > ${'$'}L/nofua 2>/dev/null
-            printf '%s\n' "${'$'}P" > ${'$'}L/file || { echo "The kernel refused to open the image."; exit 6; }
+            # printf is a separate program on the phone (toybox): its own write error would replace this message
+            printf '%s\n' "${'$'}P" 2>/dev/null > ${'$'}L/file || { echo "The kernel refused to open the image."; exit 6; }
             echo "prev=${'$'}prev"
             if [ ${'$'}inms = 1 ]; then
               # Already in mass storage mode (a swap, a second drive, or an empty drive after a refused host): the
