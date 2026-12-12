@@ -56,7 +56,7 @@ class RootTmpTest {
 
     /**
      * A job file left by a job that never ended (the phone restarted) holds a pid that another process may have now:
-     * Cancel with no job of PhoneDrive running, and a new job, must not kill it.
+     * Cancel with no job of PhoneDrive running, or as a new job starts, must not kill it.
      */
     @Test fun aLeftOverJobFileKillsNothing() {
         val app = tmp.newFolder("cache")
@@ -66,8 +66,10 @@ class RootTmpTest {
         jobFile.writeText("${other.pid()}\n")
         runBlocking { Images.cancelJob() }
         assertFalse("Cancel with no job running killed the process of a left-over pid", other.waitFor(1, TimeUnit.SECONDS))
+        val sh = RootShell.longRunner
+        RootShell.longRunner = { script -> runBlocking { Images.cancelJob() }; sh(script) }
         assertTrue(runBlocking { RootShell.runLong("true", RootTmp.job) }.ok)
-        assertTrue("the process of the left-over pid is gone", other.isAlive)
+        assertFalse("Cancel as a new job starts killed the process of a left-over pid", other.waitFor(1, TimeUnit.SECONDS))
         assertFalse(jobFile.exists())
     }
 
