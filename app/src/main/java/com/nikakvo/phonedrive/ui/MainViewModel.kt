@@ -190,7 +190,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val type = listed.maxByOrNull { (t, m) -> m.size * 10 + (if (t == ChecksumType.SHA256) 1 else 0) }?.key
                 if (type == null) { say("The checksum lists here have no lines PhoneDrive can read."); return@launch }
                 _busy.value = Busy("Calculating ${type.label} of ${img.name} to find it in ${lists.size} list(s)...", cancellable = true)
-                Images.checksum(img.rootPath, type)
+                checksumWithProgress(img, type)
                     .onSuccess { actual ->
                         val hit = listed[type]?.get(actual.lowercase())
                         val shown = lists.take(3).joinToString(", ") + if (lists.size > 3) ", ..." else ""
@@ -203,7 +203,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             _busy.value = Busy("Checking ${img.name} against ${exp.source}...", cancellable = true)
-            Images.checksum(img.rootPath, exp.type)
+            checksumWithProgress(img, exp.type)
                 .onSuccess { onResult(exp, it.lowercase()) }
                 .onFailure { say(it.message) }
             _busy.value = null
@@ -338,10 +338,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun checksum(img: ImageFile, type: ChecksumType, onResult: (String) -> Unit) {
         viewModelScope.launch {
             _busy.value = Busy("Calculating ${type.label} of ${img.name}...", cancellable = true)
-            Images.checksum(img.rootPath, type)
+            checksumWithProgress(img, type)
                 .onSuccess(onResult)
                 .onFailure { say(it.message) }
             _busy.value = null
+        }
+    }
+
+    /** [Images.checksum] with a progress bar under the current dialog title (fork, [ChecksumProgress]). */
+    private suspend fun checksumWithProgress(img: ImageFile, type: ChecksumType): Result<String> {
+        val title = _busy.value?.title.orEmpty()
+        return ChecksumProgress.track(img.rootPath, img.size, { p, step -> _busy.value = Busy(title, true, p, step) }) {
+            Images.checksum(img.rootPath, type)
         }
     }
 

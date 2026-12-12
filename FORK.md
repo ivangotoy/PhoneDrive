@@ -107,6 +107,9 @@ its header). It covers:
 - The pid file of a long root job and the scratch file system made while creating an image are kept in the app's
   own cache folder, not in /data/local/tmp. The adb shell user can write /data/local/tmp, so it could have swapped
   them for links and made root overwrite or read a file of its choice, or stop a process of its choice on Cancel.
+- Calculate checksum and Verify show a progress bar and the amount checked instead of only a spinner. Root reads
+  how far the hashing tool is in the image (its file offset in /proc). Where that cannot be read, the dialog keeps
+  its spinner.
 - JVM tests cover the whole detection pipeline on generated images, the checksum-list lookup behind Verify,
   root command quoting and the small format and path helpers. They also cover the token and path check of a
   "Host <image>" home screen shortcut, the one request another app can send to make PhoneDrive host a file. They also cover how the app reads root shell output
@@ -116,6 +119,6 @@ its header). It covers:
   canned output. The image list, folder picker and unpack temp-file cleanup scripts also run with a real `sh` on
   test folders. So do the long root jobs, through the real pid-file wrapper: Create (blank, and FAT32 with no
   table, MBR or GPT, read back by detection), Erase and use the full size, Resize, Checksum, and Cancel of a
-  running checksum.
+  running checksum. So does reading how far a running checksum is, from a process that holds the image open.
 
 To build it yourself, see [BUILD.md](BUILD.md).

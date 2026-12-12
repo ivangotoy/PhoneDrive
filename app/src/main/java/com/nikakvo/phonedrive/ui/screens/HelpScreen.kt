@@ -252,7 +252,8 @@ private val sections = listOf(
                 "PhoneDrive finds the line for the image, calculates the checksum and shows Match or MISMATCH. " +
                 "A renamed image has no line with its name, so PhoneDrive looks its checksum up among all lines " +
                 "and tells you which original file it is - or that it is in no list.",
-            "Calculate checksum" to "SHA-256, SHA-1, MD5 or SHA-512 of the image.",
+            "Calculate checksum" to "SHA-256, SHA-1, MD5 or SHA-512 of the image. Here and in Verify, a bar shows how much " +
+                "of the image is checked so far.",
             "Unpack" to "For gzip, xz, bzip2, zstd and ZIP files (also by tapping them). PhoneDrive unpacks them itself, " +
                 "no tools on the phone needed. The new image gets the name without .gz/.xz/... (from a ZIP: the image " +
                 "inside it, or its largest file). The size after unpacking is known in advance for ZIP, xz and most zstd " +
