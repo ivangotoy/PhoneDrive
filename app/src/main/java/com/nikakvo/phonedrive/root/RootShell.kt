@@ -57,8 +57,15 @@ object RootShell {
      */
     suspend fun runLong(cmd: String, jobFile: String): ShellResult = withContext(Dispatchers.IO) {
         val wrapped = "sh -c ${q("echo \$\$ > ${q(jobFile)}; exec $cmd")}; rc=\$?; rm -f ${q(jobFile)}; exit \$rc"
-        longRunner(subshell(wrapped))
+        // A job file of a job that never ended (phone restarted, root shell killed) holds a pid another process may
+        // have by now: it goes before this job counts as running (fork).
+        runner("rm -f ${q(jobFile)}")
+        longJobs.incrementAndGet()
+        try { longRunner(subshell(wrapped)) } finally { longJobs.decrementAndGet() }
     }
+
+    /** [runLong] jobs of this process running now (fork): [cancel] kills nothing while there is none. */
+    private val longJobs = java.util.concurrent.atomic.AtomicInteger(0)
 
     /** The call behind [runLong]: its own libsu root shell by default, a real sh in the JVM tests (fork). */
     internal var longRunner: (String) -> ShellResult = { script ->
@@ -73,8 +80,9 @@ object RootShell {
         }
     }
 
-    /** Stops a job started with [runLong]. */
+    /** Stops a job started with [runLong]. Without one running, a left-over job file names no job of ours. */
     suspend fun cancel(jobFile: String) {
+        if (longJobs.get() == 0) return
         run("[ -f ${q(jobFile)} ] && kill \$(cat ${q(jobFile)}) 2>/dev/null; rm -f ${q(jobFile)}")
     }
 }

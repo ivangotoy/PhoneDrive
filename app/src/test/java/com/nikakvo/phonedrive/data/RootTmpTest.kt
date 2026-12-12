@@ -12,35 +12,62 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 /** The root job files live in the app's own folder ([RootTmp]), never in the adb-shell-writable /data/local/tmp. */
 class RootTmpTest {
     @get:Rule val tmp = TemporaryFolder()
     private val rootRunner = RootShell.runner
+    private val rootLongRunner = RootShell.longRunner
     private val rootDir = RootTmp.dir
     private var child: Process? = null
 
     @After fun restore() {
         RootShell.runner = rootRunner
+        RootShell.longRunner = rootLongRunner
         RootTmp.dir = rootDir
         child?.destroyForcibly()
     }
 
-    @Test fun cancelKillsThePidFromTheJobFileInTheAppFolder() {
-        val app = tmp.newFolder("cache")
+    private fun realShell(app: File) {
         RootTmp.dir = app.absolutePath
         RootShell.runner = { cmd ->
             val p = ProcessBuilder("sh", "-c", cmd).start()
             ShellResult(p.waitFor(), p.inputStream.bufferedReader().readLines(), p.errorStream.bufferedReader().readLines())
         }
-        val job = ProcessBuilder("sleep", "60").start().also { child = it }
+        RootShell.longRunner = RootShell.runner
+    }
+
+    @Test(timeout = 60_000) fun cancelStopsTheRunningJobThroughTheJobFileInTheAppFolder() {
+        val app = tmp.newFolder("cache")
+        realShell(app)
         val jobFile = File(app, "phonedrive.job")
-        jobFile.writeText("${job.pid()}\n")
-
+        val job = CompletableFuture.supplyAsync { runBlocking { RootShell.runLong("sleep 60", RootTmp.job) } }
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+        while (!(jobFile.exists() && jobFile.readText().trim().isNotEmpty())) {
+            if (System.nanoTime() > until) fail("the job wrote no pid to the job file in the app folder")
+            Thread.sleep(20)
+        }
         runBlocking { Images.cancelJob() }
+        assertEquals(143, job.get(20, TimeUnit.SECONDS).code)
+        assertFalse(jobFile.exists())
+    }
 
-        assertTrue("the job whose pid is in the app folder's job file was not killed", job.waitFor(10, TimeUnit.SECONDS))
+    /**
+     * A job file left by a job that never ended (the phone restarted) holds a pid that another process may have now:
+     * Cancel with no job of PhoneDrive running, and a new job, must not kill it.
+     */
+    @Test fun aLeftOverJobFileKillsNothing() {
+        val app = tmp.newFolder("cache")
+        realShell(app)
+        val other = ProcessBuilder("sleep", "60").start().also { child = it }
+        val jobFile = File(app, "phonedrive.job")
+        jobFile.writeText("${other.pid()}\n")
+        runBlocking { Images.cancelJob() }
+        assertFalse("Cancel with no job running killed the process of a left-over pid", other.waitFor(1, TimeUnit.SECONDS))
+        assertTrue(runBlocking { RootShell.runLong("true", RootTmp.job) }.ok)
+        assertTrue("the process of the left-over pid is gone", other.isAlive)
         assertFalse(jobFile.exists())
     }
 
