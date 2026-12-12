@@ -22,9 +22,11 @@ object HostController {
             // Put the USB mode back like an eject, so the PC never keeps a stale drive.
             val s = runCatching { Gadget.readState() }.getOrNull()
             if (s != null && !s.loaded && s.usbConfig.contains("mass_storage")) {
-                Gadget.eject(prefs.prevUsbConfig(), null, prefs.speed0())
-                prefs.setPrevUsbConfig(null)
-                prefs.setSpeed0(null)
+                // Forget the old USB mode only once it is back, as eject does: a failed eject must try it again (fork).
+                if (Gadget.eject(prefs.prevUsbConfig(), null, prefs.speed0()).getOrNull() == true) {
+                    prefs.setPrevUsbConfig(null)
+                    prefs.setSpeed0(null)
+                }
             }
         }
         UsbMonitor.expectReconnect()

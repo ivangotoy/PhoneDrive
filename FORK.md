@@ -117,6 +117,8 @@ its header). It covers:
 - Cancel stops only a long root job this app has running now. A pid file left by a job that never ended (phone
   restarted, root shell killed) names a process that may be another one by now: it is removed before the next job
   starts, and Cancel with no job running stops nothing.
+- When the kernel refuses an image and putting the USB mode back fails too, the app keeps the old USB mode, so
+  the next Eject can still put it back.
 - Ejecting every drive empties each drive on its own: a drive the PC still holds no longer keeps the other
   drive loaded. The USB mode goes back only when every drive is empty.
 - Calculate checksum and Verify show a progress bar and the amount checked instead of only a spinner. Root reads
