@@ -99,6 +99,15 @@ class UnpackPlanTest {
         assertEquals("disk (2).img", plan("archive.zip", bytes, Packed.ZIP, listOf("Disk.img")).getOrThrow().outName)
     }
 
+    /** The image list skips names that start with '.': an image unpacked to such a name could not be seen or deleted. */
+    @Test fun zipEntryWithALeadingDotUnpacksToAShownName() {
+        assertEquals("disk.img", plan("archive.zip", zip("dir/.disk.img" to image), Packed.ZIP).getOrThrow().outName)
+        assertEquals("hidden.img", PackedFiles.outName("x.zip", Packed.ZIP, ".hidden", emptyList()))
+        assertEquals("unpacked.img", PackedFiles.outName("x.zip", Packed.ZIP, "..", emptyList()))
+        assertEquals("unpacked.img", PackedFiles.outName("x.zip", Packed.ZIP, "a/.", emptyList()))
+        assertEquals("x.img", PackedFiles.outName(".x.img.gz", Packed.GZIP, null, emptyList()))
+    }
+
     @Test fun zip64() {
         val ch = SeekableInMemoryByteChannel()
         ZipArchiveOutputStream(ch).use { z ->

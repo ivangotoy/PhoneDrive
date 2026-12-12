@@ -105,6 +105,8 @@ its header). It covers:
   that already has such a name keeps working.
 - Root scripts print folder names and write the hosted image's path with printf, not echo: a folder named `-n`
   no longer disappears from the folder picker, and the phone's shell no longer changes names with a backslash.
+- Unpack drops the dots at the start of the name of the file inside a ZIP (`.disk.img` -> `disk.img`). The image
+  list skips names that start with a dot, so the unpacked image used space but could not be seen or deleted.
 - Each unpack first removes every unpack temp file (`.phonedrive-unpack-*.part`) in the images folder, so a
   temp file left behind when the app was killed or the phone restarted during an unpack does not stay forever.
 - The pid file of a long root job and the scratch file system made while creating an image are kept in the app's
@@ -123,7 +125,7 @@ its header). It covers:
   "Host <image>" home screen shortcut, the one request another app can send to make PhoneDrive host a file. They also cover how the app reads root shell output
   for the USB gadget, its drives and link state (also ejecting every drive while the PC holds one), and for the images folder (file list, free space, sub-folders).
   They also cover Unpack's plan on ZIP, ZIP64, xz and zstd files built in the tests: output name, exact size and
-  the refusals. `RootShell.run` and `RootShell.runLong` go through replaceable runners so these tests can feed
+  the refusals (also a ZIP file named with a leading dot). `RootShell.run` and `RootShell.runLong` go through replaceable runners so these tests can feed
   canned output. The image list, folder picker and unpack temp-file cleanup scripts also run with a real `sh` on
   test folders (also folder names such as `-n` or with a backslash). So do the long root jobs, through the real pid-file wrapper: Create (blank, and FAT32 with no
   table, MBR or GPT, read back by detection; names with a control character refused, also for a new folder), Erase and use the full size, Resize, Checksum, and Cancel of a
