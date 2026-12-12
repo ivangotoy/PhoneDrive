@@ -5,7 +5,8 @@ import com.nikakvo.phonedrive.root.RootShell.q
 /**
  * Root shell scripts of [Images] that print one folder entry per line (fork). The app reads root shell output line
  * by line, and libsu ends a line at '\n' and at '\r': a name holding either one would be read as several rows, with
- * a path chosen by whoever named the file. Such names are skipped.
+ * a path chosen by whoever named the file. Such names are skipped. Names are printed with printf: echo drops "-n",
+ * and dash and Android's mksh expand backslash sequences in it.
  */
 internal object ListScript {
     private const val SKIP_LINE_BREAKS = "case \"\$f\" in *'\n'*|*'\r'*) continue ;; esac"
@@ -22,5 +23,5 @@ internal object ListScript {
 
     /** The name of every non-hidden sub-folder of [dir]. */
     fun dirs(dir: String): String =
-        "for f in ${q(dir)}/*; do $SKIP_LINE_BREAKS; [ -d \"\$f\" ] && echo \"\${f##*/}\"; done; exit 0"
+        "for f in ${q(dir)}/*; do $SKIP_LINE_BREAKS; [ -d \"\$f\" ] && printf '%s\\n' \"\${f##*/}\"; done; exit 0"
 }

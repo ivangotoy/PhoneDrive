@@ -190,7 +190,7 @@ object Gadget {
               L=${'$'}F/lun.${'$'}i
               [ -d ${'$'}L ] || continue
               echo "lun${'$'}i=1"
-              echo "file${'$'}i=${'$'}(cat ${'$'}L/file 2>/dev/null)"
+              printf '%s\n' "file${'$'}i=${'$'}(cat ${'$'}L/file 2>/dev/null)"
               echo "ro${'$'}i=${'$'}(cat ${'$'}L/ro 2>/dev/null)"
               echo "cdrom${'$'}i=${'$'}(cat ${'$'}L/cdrom 2>/dev/null)"
               echo "nofua${'$'}i=${'$'}(cat ${'$'}L/nofua 2>/dev/null)"
@@ -306,11 +306,11 @@ object Gadget {
             fi
             [ $lun = 0 ] || [ -d ${'$'}F/lun.$lun ] || { echo "Drive ${lun + 1} is not there yet. Eject every drive and host again: PhoneDrive adds it when it switches to mass storage."; exit 8; }
             ${ejectLunScript(p, lun)}
-            [ -e ${'$'}L/inquiry_string ] && echo ${q(inquiryFor(rootFile))} > ${'$'}L/inquiry_string 2>/dev/null
+            [ -e ${'$'}L/inquiry_string ] && printf '%s\n' ${q(inquiryFor(rootFile))} > ${'$'}L/inquiry_string 2>/dev/null
             if [ -e ${'$'}L/cdrom ]; then echo $cd > ${'$'}L/cdrom || { echo "Could not set the CD-ROM flag."; exit 4; }; fi
             echo $ro > ${'$'}L/ro || { echo "Could not set the read-only flag."; exit 5; }
             [ -e ${'$'}L/nofua ] && echo $nf > ${'$'}L/nofua 2>/dev/null
-            echo "${'$'}P" > ${'$'}L/file || { echo "The kernel refused to open the image."; exit 6; }
+            printf '%s\n' "${'$'}P" > ${'$'}L/file || { echo "The kernel refused to open the image."; exit 6; }
             echo "prev=${'$'}prev"
             if [ ${'$'}inms = 1 ]; then
               # Already in mass storage mode (a swap, a second drive, or an empty drive after a refused host): the

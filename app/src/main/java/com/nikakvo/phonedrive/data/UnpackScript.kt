@@ -11,7 +11,7 @@ internal object UnpackScript {
      */
     fun finish(tmp: String, target: String, dir: String, outName: String): String = """
         T=${q(tmp)}; F=${q(target)}
-        [ -e "${'$'}F" ] && { echo ${q("$outName already exists.")}; exit 17; }
+        [ -e "${'$'}F" ] && { printf '%s\n' ${q("$outName already exists.")}; exit 17; }
         chown ${'$'}(stat -c '%u:%g' ${q(dir)}) "${'$'}T" 2>/dev/null
         chmod 0660 "${'$'}T" 2>/dev/null
         chcon "${'$'}(stat -c %C ${q(dir)})" "${'$'}T" 2>/dev/null || restorecon "${'$'}T" 2>/dev/null

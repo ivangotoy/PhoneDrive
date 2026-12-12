@@ -96,6 +96,15 @@ class ImagesShellTest {
         )
     }
 
+    /** echo would drop "-n" (every sh), and dash and Android's mksh would turn a backslash sequence into other names. */
+    @Test fun folderNamesAreListedExactly() {
+        realShell()
+        val d = tmp.newFolder("top")
+        val names = listOf("-n", "-e", "a\\nb", "back\\slash", "c\\c", "plain")
+        names.forEach { File(d, it).mkdir() }
+        assertEquals(names.sortedBy { it.lowercase() }, runBlocking { Images.subDirs(d.path) })
+    }
+
     @Test fun subDirsSkipsHiddenAndBlankAndSortsByName() {
         shell(0, "zeta", ".hidden", "", "Beta", "alpha")
         assertEquals(listOf("alpha", "Beta", "zeta"), runBlocking { Images.subDirs("/sdcard") })
