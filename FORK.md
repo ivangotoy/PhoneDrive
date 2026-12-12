@@ -128,8 +128,8 @@ its header). It covers:
   root command quoting and the small format and path helpers. They also cover the token and path check of a
   "Host <image>" home screen shortcut, the one request another app can send to make PhoneDrive host a file. They also cover how the app reads root shell output
   for the USB gadget, its drives and link state (also ejecting every drive while the PC holds one), and for the images folder (file list, free space, sub-folders).
-  They also cover Unpack's plan on ZIP, ZIP64, xz and zstd files built in the tests: output name, exact size and
-  the refusals (also a ZIP file named with a leading dot). `RootShell.run` and `RootShell.runLong` go through replaceable runners so these tests can feed
+  They also cover Unpack's plan on ZIP, ZIP64, xz and zstd files built in the tests: output name (also for a file inside a ZIP whose name starts with a dot), exact size and
+  the refusals. `RootShell.run` and `RootShell.runLong` go through replaceable runners so these tests can feed
   canned output. The image list, folder picker and unpack temp-file cleanup scripts also run with a real `sh` on
   test folders (also folder names such as `-n` or with a backslash). So do the long root jobs, through the real pid-file wrapper: Create (blank, and FAT32 with no
   table, MBR or GPT, read back by detection; names with a control character refused, also for a new folder), Erase and use the full size, Resize, Checksum, and Cancel of a
