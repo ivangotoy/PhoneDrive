@@ -17,6 +17,17 @@ class PackedFilesTest {
         assertEquals("Ubuntu 24.04.img", PackedFiles.outName("Ubuntu 24.04.bz2", Packed.BZIP2, null, emptyList()))
     }
 
+    @Test fun numberedNamesCountOn() {
+        assertEquals("copy (3).img", PackedFiles.outName("copy (2).img.gz", Packed.GZIP, null, listOf("copy (2).img")))
+        assertEquals("copy (4).img",
+            PackedFiles.outName("copy (2).img.gz", Packed.GZIP, null, listOf("copy (2).img", "copy (3).img")))
+        assertEquals("copy (3).img", PackedFiles.outName("copy.img.gz", Packed.GZIP, null, listOf("copy.img", "copy (2).img")))
+        // not taken: kept as it is
+        assertEquals("copy (2).img", PackedFiles.outName("copy (2).img.gz", Packed.GZIP, null, emptyList()))
+        // "(2)" without a space before it is part of the name
+        assertEquals("v(2) (2).img", PackedFiles.outName("v(2).img.gz", Packed.GZIP, null, listOf("v(2).img")))
+    }
+
     @Test fun hiddenZipEntryGetsAVisibleName() {
         assertEquals("hidden.img", PackedFiles.outName("a.zip", Packed.ZIP, "dir/.hidden.img", emptyList()))
         assertEquals("img.img", PackedFiles.outName("a.zip", Packed.ZIP, ".img", emptyList()))
