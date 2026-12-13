@@ -28,7 +28,7 @@ object PackedFiles {
     /**
      * Name of the unpacked image: "kali.img.xz" -> "kali.img", "disk.gz" -> "disk.img", a ZIP -> the name of the
      * file inside. A file whose name has no compression ending ("x.img" that is really gzip) -> "x-unpacked.img".
-     * Names already taken ([taken], case ignored) get " (2)", " (3)" ... before the ending.
+     * Names already taken ([taken], case ignored) get " (2)", " (3)" ... before the ending. Leading dots are dropped.
      */
     fun outName(input: String, packed: Packed, zipEntry: String?, taken: Collection<String>): String {
         var base = if (packed == Packed.ZIP && zipEntry != null) zipEntry.substringAfterLast('/') else {
@@ -37,7 +37,8 @@ object PackedFiles {
             else input.substringBeforeLast('.').ifEmpty { input } + "-unpacked" +
                 (input.substringAfterLast('.', "").let { e -> if (e.isNotEmpty() && imageExts.contains(".$e".lowercase())) ".$e" else "" })
         }
-        base = UnpackScript.cleanName(base)
+        // A ZIP entry may start with a dot: the list hides such files, so the unpacked image would not show.
+        base = UnpackScript.cleanName(base).trimStart('.')
         if (base.isBlank()) base = "unpacked"
         if (!hasExt(base)) base += ".img"
         val lower = taken.map { it.lowercase() }.toSet()

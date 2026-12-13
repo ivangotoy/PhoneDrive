@@ -17,6 +17,12 @@ class PackedFilesTest {
         assertEquals("Ubuntu 24.04.img", PackedFiles.outName("Ubuntu 24.04.bz2", Packed.BZIP2, null, emptyList()))
     }
 
+    @Test fun hiddenZipEntryGetsAVisibleName() {
+        assertEquals("hidden.img", PackedFiles.outName("a.zip", Packed.ZIP, "dir/.hidden.img", emptyList()))
+        assertEquals("img.img", PackedFiles.outName("a.zip", Packed.ZIP, ".img", emptyList()))
+        assertEquals("unpacked.img", PackedFiles.outName("a.zip", Packed.ZIP, "..", emptyList()))
+    }
+
     @Test fun choose() {
         val a = ZipItem("readme.txt", 10, 5, 8, false)
         val b = ZipItem("img/os.img", 5000, 900, 8, false)
