@@ -235,6 +235,7 @@ private fun NewFolderDialog(existing: List<String>, onDismiss: () -> Unit, onCre
         trimmed.isEmpty() -> null
         trimmed.contains('/') -> "The name cannot contain /"
         trimmed.startsWith(".") -> "The name cannot start with a dot"
+        trimmed.any { it.isISOControl() } -> "The name cannot contain control characters"
         existing.any { it.equals(trimmed, ignoreCase = true) } -> "A folder with this name already exists"
         else -> null
     }

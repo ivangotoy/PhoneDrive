@@ -77,6 +77,7 @@ fun CreateImageScreen(vm: MainViewModel, onBack: () -> Unit) {
         name.isBlank() -> null
         name.contains('/') -> "The name cannot contain /"
         name.trim().startsWith(".") -> "The name cannot start with a dot"
+        name.any { it.isISOControl() } -> "The name cannot contain control characters"
         images.any { it.name.equals(fileName, true) } -> "An image with this name already exists"
         else -> null
     }
