@@ -356,7 +356,7 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
             val hosted = usb?.lunOf(d.img.rootPath) != null
             AlertDialog(
                 onDismissRequest = { dlg = null },
-                title = { Text(d.img.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                title = { FileName(d.img.name) },
                 text = {
                     Column {
                         if (hosted) Text(
@@ -755,7 +755,7 @@ private fun ImageRow(
             ) { Icon(icon, null, tint = mc ?: tint, modifier = Modifier.size(22.dp)) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(img.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                FileName(img.name, fontWeight = FontWeight.Medium)
                 val line = (summary ?: "Checking...") + " - " + formatDate(img.modified)
                 val bad = line.indexOf(Detect.TOO_BIG.trim())
                 val family = content?.family ?: Family.NONE
