@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nikakvo.phonedrive.data.Paths
 import kotlinx.coroutines.launch
 import com.nikakvo.phonedrive.ui.MainViewModel
+import com.nikakvo.phonedrive.ui.NameCheck
 import com.nikakvo.phonedrive.ui.Screen
 import com.nikakvo.phonedrive.ui.theme.Divider
 
@@ -231,11 +232,10 @@ private fun NewFolderDialog(existing: List<String>, onDismiss: () -> Unit, onCre
     var name by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val trimmed = name.trim()
+    val nameCheck = NameCheck.problem(trimmed)
     val problem = when {
         trimmed.isEmpty() -> null
-        trimmed.contains('/') -> "The name cannot contain /"
-        trimmed.startsWith(".") -> "The name cannot start with a dot"
-        trimmed.any { it.isISOControl() } -> "The name cannot contain control characters"
+        nameCheck != null -> nameCheck
         existing.any { it.equals(trimmed, ignoreCase = true) } -> "A folder with this name already exists"
         else -> null
     }
