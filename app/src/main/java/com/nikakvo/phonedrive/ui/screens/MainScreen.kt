@@ -546,7 +546,7 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
                                     ?: "not known before unpacking - often several times ${formatSize(d.img.size)}"))
                                 p.free?.let { Text("Free on the phone: ${formatSize(it)}") }
                                 if (tooBig) Text(
-                                    "Not enough space: the phone needs ${formatSize(need ?: 0)} free (the image plus " +
+                                    "Not enough space: the phone needs ${formatSize(need)} free (the image plus " +
                                         "${formatSize(Unpacker.RESERVE)} kept free).",
                                     color = Bad,
                                 ) else if (p.size == null) Text(

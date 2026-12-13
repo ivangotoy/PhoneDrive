@@ -149,7 +149,7 @@ object Unpack {
             RootShell.run(UnpackScript.clearParts(dir))
             reader = su("exec cat ${q(img.rootPath)}")
             writer = su("exec cat > ${q(tmp)}")
-            val counting = Counting(BufferedInputStream(reader!!.inputStream, MB.toInt()))
+            val counting = Counting(BufferedInputStream(reader.inputStream, MB.toInt()))
             val data: InputStream = when (plan.packed) {
                 Packed.GZIP -> GZIPInputStream(counting, 1 shl 16)
                 Packed.XZ -> XZInputStream(counting)
@@ -165,7 +165,7 @@ object Unpack {
                     zin
                 }
             }
-            val out = writer!!.outputStream
+            val out = writer.outputStream
             val buf = ByteArray(MB.toInt())
             var last = 0L
             data.use { input ->
@@ -181,7 +181,7 @@ object Unpack {
                 }
             }
             out.close()
-            if (writer!!.waitFor() != 0) fail(noSpaceOr(dir, "Writing the image failed."))
+            if (writer.waitFor() != 0) fail(noSpaceOr(dir, "Writing the image failed."))
             if (plan.size != null && written != plan.size)
                 fail("The unpacked image has $written bytes, ${plan.size} were expected. The file may be damaged.")
             onProgress(img.size, img.size, written)
