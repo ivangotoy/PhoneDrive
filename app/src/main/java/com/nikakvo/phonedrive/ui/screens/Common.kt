@@ -3,11 +3,11 @@ package com.nikakvo.phonedrive.ui.screens
 import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,6 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -33,20 +34,25 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nikakvo.phonedrive.ui.Busy
+import com.nikakvo.phonedrive.ui.NameCut
 import com.nikakvo.phonedrive.ui.theme.Accent
 import com.nikakvo.phonedrive.ui.theme.Background
 import com.nikakvo.phonedrive.ui.theme.Ok
@@ -189,4 +195,41 @@ fun rememberCopyText(): (String) -> Unit {
     return remember(clipboard, scope) {
         { text -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("PhoneDrive", text))) } }
     }
+}
+
+/**
+ * A file name in at most [maxLines] lines, between a fixed [prefix] and [suffix] ("Resize ", "?"). When it does not
+ * fit, the name is cut in the middle (NameCut) instead of at the end, so names that differ only at the end ("x.img",
+ * "x (2).img") still look different.
+ */
+@Composable
+fun FileName(
+    name: String,
+    modifier: Modifier = Modifier,
+    prefix: String = "",
+    suffix: String = "",
+    fontWeight: FontWeight? = null,
+    maxLines: Int = 2,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = Color.Unspecified,
+) {
+    var max by remember(name, prefix, suffix) { mutableIntStateOf(Int.MAX_VALUE) }
+    Text(
+        prefix + NameCut.middle(name, max) + suffix,
+        modifier = modifier,
+        color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        fontWeight = fontWeight,
+        style = style,
+        onTextLayout = { r ->
+            if (r.hasVisualOverflow) {
+                // Name characters that fit, minus a little room for the "…" and the suffix; each pass gets
+                // shorter, so this ends.
+                val fit = r.getLineEnd(r.lineCount - 1, visibleEnd = true) - prefix.length - suffix.length
+                val next = minOf(fit, name.length) - 2
+                if (next in 8 until max) max = next
+            }
+        },
+    )
 }

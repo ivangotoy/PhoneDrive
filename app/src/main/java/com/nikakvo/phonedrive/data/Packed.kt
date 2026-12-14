@@ -28,8 +28,11 @@ object PackedFiles {
     /**
      * Name of the unpacked image: "kali.img.xz" -> "kali.img", "disk.gz" -> "disk.img", a ZIP -> the name of the
      * file inside. A file whose name has no compression ending ("x.img" that is really gzip) -> "x-unpacked.img".
-     * Names already taken ([taken], case ignored) get " (2)", " (3)" ... before the ending.
+     * Names already taken ([taken], case ignored) get " (2)", " (3)" ... before the ending; a name that already ends in
+     * " (N)" counts on from N+1. Leading dots are dropped.
      */
+    private val numbered = Regex("^(.+) \\((\\d{1,6})\\)$")
+
     fun outName(input: String, packed: Packed, zipEntry: String?, taken: Collection<String>): String {
         var base = if (packed == Packed.ZIP && zipEntry != null) zipEntry.substringAfterLast('/') else {
             val ext = packed.exts.firstOrNull { input.endsWith(it, ignoreCase = true) }
@@ -37,15 +40,18 @@ object PackedFiles {
             else input.substringBeforeLast('.').ifEmpty { input } + "-unpacked" +
                 (input.substringAfterLast('.', "").let { e -> if (e.isNotEmpty() && imageExts.contains(".$e".lowercase())) ".$e" else "" })
         }
-        // The image list skips names that start with '.': such an image could not be seen or deleted in the app (fork).
+        // A ZIP entry may start with a dot: the list hides such files, so the unpacked image would not show.
         base = UnpackScript.cleanName(base).trimStart('.')
         if (base.isBlank()) base = "unpacked"
         if (!hasExt(base)) base += ".img"
         val lower = taken.map { it.lowercase() }.toSet()
         if (base.lowercase() !in lower) return base
-        val stem = base.substringBeforeLast('.')
-        val ext = base.substring(stem.length)
-        var n = 2
+        val full = base.substringBeforeLast('.')
+        val ext = base.substring(full.length)
+        // "x (2).img" taken: go on with "x (3).img", not "x (2) (2).img".
+        val counted = numbered.find(full)
+        val stem = counted?.groupValues?.get(1) ?: full
+        var n = counted?.groupValues?.get(2)?.toIntOrNull()?.plus(1) ?: 2
         while ("$stem ($n)$ext".lowercase() in lower) n++
         return "$stem ($n)$ext"
     }

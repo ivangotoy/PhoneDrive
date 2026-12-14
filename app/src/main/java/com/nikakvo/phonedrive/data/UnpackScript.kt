@@ -2,7 +2,7 @@ package com.nikakvo.phonedrive.data
 
 import com.nikakvo.phonedrive.root.RootShell.q
 
-/** Root shell script of [Unpack] (fork). Every name in it is quoted: a ZIP entry name is data from the archive. */
+/** Root shell script of [Unpack]. Every name in it is quoted: a ZIP entry name is data from the archive. */
 internal object UnpackScript {
 
     /**

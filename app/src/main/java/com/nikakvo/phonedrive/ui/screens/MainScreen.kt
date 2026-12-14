@@ -356,7 +356,7 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
             val hosted = usb?.lunOf(d.img.rootPath) != null
             AlertDialog(
                 onDismissRequest = { dlg = null },
-                title = { Text(d.img.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                title = { FileName(d.img.name) },
                 text = {
                     Column {
                         if (hosted) Text(
@@ -421,7 +421,7 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
             }
             AlertDialog(
                 onDismissRequest = { dlg = null },
-                title = { Text("Resize ${d.img.name}", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                title = { FileName(d.img.name, prefix = "Resize ") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         Text("Current size: ${formatSize(d.img.size)}")
@@ -529,7 +529,7 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
             val tooBig = free != null && need != null && free < need
             AlertDialog(
                 onDismissRequest = { dlg = null },
-                title = { Text("Unpack ${d.img.name}?", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                title = { FileName(d.img.name, prefix = "Unpack ", suffix = "?") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         when {
@@ -546,7 +546,7 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
                                     ?: "not known before unpacking - often several times ${formatSize(d.img.size)}"))
                                 p.free?.let { Text("Free on the phone: ${formatSize(it)}") }
                                 if (tooBig) Text(
-                                    "Not enough space: the phone needs ${formatSize(need ?: 0)} free (the image plus " +
+                                    "Not enough space: the phone needs ${formatSize(need)} free (the image plus " +
                                         "${formatSize(Unpacker.RESERVE)} kept free).",
                                     color = Bad,
                                 ) else if (p.size == null) Text(
@@ -755,7 +755,7 @@ private fun ImageRow(
             ) { Icon(icon, null, tint = mc ?: tint, modifier = Modifier.size(22.dp)) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(img.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                FileName(img.name, fontWeight = FontWeight.Medium)
                 val line = (summary ?: "Checking...") + " - " + formatDate(img.modified)
                 val bad = line.indexOf(Detect.TOO_BIG.trim())
                 val family = content?.family ?: Family.NONE
@@ -883,10 +883,14 @@ private fun HostSheet(
         Column(Modifier.padding(bottom = 20.dp)) {
             Text("Host image", style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 24.dp))
-            // Same text as the row, so header, row and CD-ROM line never disagree.
-            Text(img.name + (content?.let { " - ${rowSummary(img, it, cdCapped)}" } ?: ""), style = MaterialTheme.typography.bodyMedium,
+            // The name on its own line, cut in the middle, so two long names that differ at the end stay apart.
+            // The summary is the same text as the row, so header, row and CD-ROM line never disagree.
+            FileName(img.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp).padding(top = 2.dp))
+            Text(content?.let { rowSummary(img, it, cdCapped) } ?: "Checking...", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 24.dp).padding(top = 2.dp, bottom = 12.dp))
+                modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp))
             if (showDrives) {
                 // Segmented Drive 1 / Drive 2 switch; "swap" when that drive already holds an image.
                 Row(

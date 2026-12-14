@@ -21,13 +21,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SnippetFolder
 import androidx.compose.material.icons.outlined.Usb
-import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -124,7 +124,7 @@ fun drawerItems(
     onImages: () -> Unit, onStatus: () -> Unit, onCreate: () -> Unit, onFolder: () -> Unit,
     onSettings: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit, onRelease: () -> Unit,
 ): List<DrawerItem> = buildList {
-    add(DrawerItem("Images", Icons.Outlined.ViewList, Accent, onImages))
+    add(DrawerItem("Images", Icons.AutoMirrored.Outlined.ViewList, Accent, onImages))
     add(DrawerItem("Status", Icons.Outlined.Usb, Ok, onStatus))
     if (hasFolder) add(DrawerItem("Create image", Icons.Outlined.AddBox, Warn, onCreate))
     add(DrawerItem("Images folder", Icons.Outlined.SnippetFolder, CdPurple, onFolder))

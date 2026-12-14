@@ -37,7 +37,7 @@ object RootShell {
     /** Runs a short command on the shared main root shell. */
     suspend fun run(cmd: String): ShellResult = withContext(Dispatchers.IO) { runner(cmd) }
 
-    /** The call behind [run]: libsu by default, canned shell output in the JVM tests (fork). */
+    /** The call behind [run]: libsu by default, canned shell output in the JVM tests. */
     internal var runner: (String) -> ShellResult = { cmd ->
         val out = ArrayList<String>()
         val err = ArrayList<String>()

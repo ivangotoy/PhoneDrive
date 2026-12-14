@@ -3,7 +3,7 @@ package com.nikakvo.phonedrive.data
 import com.nikakvo.phonedrive.root.RootShell.q
 
 /**
- * Root shell scripts of [Images] that print one folder entry per line (fork). The app reads root shell output line
+ * Root shell scripts of [Images] that print one folder entry per line. The app reads root shell output line
  * by line, and libsu ends a line at '\n' and at '\r': a name holding either one would be read as several rows, with
  * a path chosen by whoever named the file. Such names are skipped. Names are printed with printf: echo drops "-n",
  * and dash and Android's mksh expand backslash sequences in it.

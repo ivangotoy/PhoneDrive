@@ -366,7 +366,7 @@ object Images {
 
     suspend fun cancelJob() = RootShell.cancel(JOB)
 
-    /** Reads a small text file (max 1 MB). Root by default, a plain map in the JVM tests (fork). */
+    /** Reads a small text file (max 1 MB). Root by default, a plain map in the JVM tests. */
     internal var readText: suspend (String) -> String = { rootPath ->
         RootShell.run("head -c 1048576 ${q(rootPath)}").out.joinToString("\n")
     }

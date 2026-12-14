@@ -24,6 +24,8 @@ class FormatTest {
         assertEquals("1023 B", formatSize(1023))
         assertEquals("1 KB", formatSize(1024))
         assertEquals("1.5 KB", formatSize(1536))
+        assertEquals("1 MB", formatSize(mib + 178))
+        assertEquals("100 MB", formatSize(99 * mib + mib * 97 / 100))
         assertEquals("150 MB", formatSize(150 * mib))
         assertEquals("99.5 MB", formatSize(99 * mib + mib / 2))
         assertEquals("1.5 GB", formatSize(1536 * mib))

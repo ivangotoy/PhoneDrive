@@ -38,8 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nikakvo.phonedrive.data.FsLayout
 import com.nikakvo.phonedrive.data.ImageFile
-import com.nikakvo.phonedrive.data.NewName
 import com.nikakvo.phonedrive.ui.MainViewModel
+import com.nikakvo.phonedrive.ui.NameCheck
 import com.nikakvo.phonedrive.ui.formatSize
 import com.nikakvo.phonedrive.ui.theme.Accent
 import com.nikakvo.phonedrive.ui.theme.OnAccent
@@ -74,11 +74,10 @@ fun CreateImageScreen(vm: MainViewModel, onBack: () -> Unit) {
     val fileName = name.trim().let { if (it.isEmpty() || it.endsWith(".img", true)) it else "$it.img" }
     val bytes = parseSize(sizeText, unit)
     val freeNow = free
+    val nameCheck = NameCheck.problem(name)
     val nameError = when {
         name.isBlank() -> null
-        name.contains('/') -> "The name cannot contain /"
-        NewName.hasControl(name) -> NewName.CONTROL
-        name.trim().startsWith(".") -> "The name cannot start with a dot"
+        nameCheck != null -> nameCheck
         images.any { it.name.equals(fileName, true) } -> "An image with this name already exists"
         else -> null
     }
