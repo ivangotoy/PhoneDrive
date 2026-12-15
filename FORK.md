@@ -122,6 +122,9 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   (case ignored) before the tap instead of after it.
 - Eject from the Quick Settings tile says why when it is refused (for example "The PC is still using the drive"),
   like Eject in the notification. Before, the tile showed nothing and kept its Eject label.
+- The Calculate checksum result has an optional Expected checksum field. A checksum pasted from a download page
+  shows Match or MISMATCH under the result. The first run of hex characters with a checksum's length counts, so a
+  whole `hash  name` line works too; a checksum of another type, or text with none, says so.
 
 The fork's own JVM tests:
 
@@ -140,7 +143,8 @@ The fork's own JVM tests:
 - Rename on a real `sh`: a plain rename, a case-only change, and another file or a second hard link refused (the
   case-ignoring case runs when java.io.tmpdir is on a casefolded folder);
 - the size check after unpacking, with a zstd file of two frames;
-- sizes just under the next unit, and sizes under another phone language.
+- sizes just under the next unit, and sizes under another phone language;
+- the Expected checksum field: match in any case, mismatch, a pasted line, another type, and text with no checksum.
 
 Upstream's tests cover the rest.
 

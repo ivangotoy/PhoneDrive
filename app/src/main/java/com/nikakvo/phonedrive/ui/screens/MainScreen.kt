@@ -103,6 +103,7 @@ import com.nikakvo.phonedrive.data.SortBy
 import com.nikakvo.phonedrive.data.Kind
 import com.nikakvo.phonedrive.data.ImageFile
 import com.nikakvo.phonedrive.data.Paths
+import com.nikakvo.phonedrive.ui.ExpectedChecksum
 import com.nikakvo.phonedrive.ui.MainViewModel
 import com.nikakvo.phonedrive.ui.Screen
 import com.nikakvo.phonedrive.ui.formatDate
@@ -601,10 +602,40 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
         )
         is Dlg.ChecksumResult -> {
             val copyText = rememberCopyText()
+            // Optional checksum to compare with, pasted from the download page (fork).
+            var pasted by remember(d) { mutableStateOf("") }
+            val check = ExpectedChecksum.check(pasted, d.type, d.hash)
             AlertDialog(
                 onDismissRequest = { dlg = null },
                 title = { Text("${d.type.label} of ${d.img.name}") },
-                text = { SelectionContainer { Text(d.hash, fontFamily = FontFamily.Monospace) } },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SelectionContainer { Text(d.hash, fontFamily = FontFamily.Monospace) }
+                        OutlinedTextField(
+                            pasted, { pasted = it }, label = { Text("Expected checksum (optional)") },
+                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        val match = check.verdict == ExpectedChecksum.Verdict.MATCH
+                        val other = check.found?.label
+                        val line = when (check.verdict) {
+                            ExpectedChecksum.Verdict.EMPTY -> null
+                            ExpectedChecksum.Verdict.MATCH -> "Checksum matches"
+                            ExpectedChecksum.Verdict.MISMATCH -> "Checksum MISMATCH: the image differs from the file " +
+                                "this checksum is for. It was changed or damaged, or the checksum is for another version."
+                            ExpectedChecksum.Verdict.OTHER_TYPE -> "This is a $other checksum, not ${d.type.label}. " +
+                                "Calculate $other to compare it."
+                            ExpectedChecksum.Verdict.NO_CHECKSUM -> "No checksum found: a ${d.type.label} checksum is " +
+                                "${ExpectedChecksum.length(d.type)} characters 0-9 and a-f."
+                        }
+                        if (line != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (match) Icons.Filled.CheckCircle else Icons.Filled.Error, null,
+                                tint = if (match) Ok else Bad, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(line, color = if (match) Ok else Bad)
+                        }
+                    }
+                },
                 confirmButton = { TextButton(onClick = { dlg = null }) { Text("CLOSE") } },
                 dismissButton = { TextButton(onClick = { copyText(d.hash) }) { Text("COPY") } },
             )
