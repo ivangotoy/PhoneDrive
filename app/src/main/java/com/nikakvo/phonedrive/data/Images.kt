@@ -345,9 +345,8 @@ object Images {
 
     suspend fun rename(rootPath: String, newName: String): Result<String> {
         val target = rootPath.substringBeforeLast('/') + "/" + newName
-        val r = RootShell.run(
-            "[ -e ${q(target)} ] && { echo 'A file with this name already exists.'; exit 17; }; mv ${q(rootPath)} ${q(target)}"
-        )
+        // A case-only change also works where storage ignores case (fork).
+        val r = RootShell.run(RenameScript.of(rootPath, target))
         return if (r.ok) Result.success(target)
         else Result.failure(Exception(r.errorText.ifEmpty { "Renaming failed." }))
     }
