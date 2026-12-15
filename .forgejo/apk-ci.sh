@@ -22,8 +22,9 @@ UPSTREAM_BRANCH=main
 UPSTREAM_PIN=.forgejo/upstream.sha
 # the build uid owns nothing outside its work tree: shared caches and the SDK are read-only for it
 BUILD_UID=1001
-# shared Gradle home of the runner, used read-only: wrapper distribution and dependency cache
-RO_GRADLE=/ci/gradle
+# PhoneDrive's own Gradle home on the runner (a host dir mounted read-only, written by no job), used for the
+# wrapper distribution and the dependency cache; the runner's shared /ci/gradle is not read
+RO_GRADLE=/ci/gradle-phonedrive
 OUT="$WORK/.ci-out"
 # fork signing certificate (SHA-256 of the DER) the signed APK must carry
 SIGN_CERT_SHA256="${SIGN_CERT_SHA256:-76061b53a09f2859dcd168ef137cd5eaed3da18052bafe126556e6d488a48447}"

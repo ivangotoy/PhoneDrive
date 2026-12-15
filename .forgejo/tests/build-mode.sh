@@ -48,9 +48,9 @@ printf 'victim\n' > "$W/victim"; chmod 644 "$W/victim"
 BUID="$(sed -n 's/^BUILD_UID=\([0-9]*\)$/\1/p' "$CI")"
 [[ "$BUID" =~ ^[0-9]+$ ]] || { echo "no BUILD_UID in $CI" >&2; exit 2; }
 mkdir -p "$W/elsewhere"; chown "$BUID:$BUID" "$W/elsewhere"
-# a shared Gradle cache owned by another uid
+# the read-only Gradle cache (apk-ci.sh RO_GRADLE), owned by another uid
 [ ! -e /ci ] || { echo "/ci exists: not a throwaway container" >&2; exit 2; }
-mkdir -p /ci/gradle/caches/modules-2; chown -R 1000:1000 /ci; chmod -R 755 /ci
+mkdir -p /ci/gradle-phonedrive/caches/modules-2; chown -R 1000:1000 /ci; chmod -R 755 /ci
 
 # fake Gradle: links a minimal APK, then does what the case file of the work tree asks
 mkfile() { mkdir -p "$(dirname "$1")"; cat > "$1"; }
@@ -76,7 +76,7 @@ case "\$(cat ci-test/case)" in
             setsid sh -c 'i=0; while [ ! -s .ci-out/app.apk ] && [ \$i -lt 300 ]; do sleep 0.2; i=\$((i + 1)); done
                 sleep 1; mv -f .ci-evil .ci-out/app.apk' </dev/null >/dev/null 2>&1 & ;;
     envfile) printf 'BASH_ENV=/tmp/x\\n' >> "$W/envfile/act/envs.txt" 2>/dev/null || true ;;
-    cachewrite) touch /ci/gradle/caches/modules-2/planted 2>/dev/null || true ;;
+    cachewrite) touch /ci/gradle-phonedrive/caches/modules-2/planted 2>/dev/null || true ;;
     envdir) rm -f "$W/envdir/act/pathcmd.txt"; printf '/tmp/x\\n' > "$W/envdir/act/pathcmd.txt" ;;
 esac
 EOF
@@ -221,7 +221,7 @@ else bad "runner PATH file replaced by the build: build refuses, no app.apk" env
 
 # 11. the build user cannot change the shared Gradle cache (owned by another uid)
 make_repo cachewrite cachewrite
-if run_build cachewrite "$SDK" && [ ! -e /ci/gradle/caches/modules-2/planted ]; then ok "shared Gradle cache: the build cannot write it"
+if run_build cachewrite "$SDK" && [ ! -e /ci/gradle-phonedrive/caches/modules-2/planted ]; then ok "shared Gradle cache: the build cannot write it"
 else bad "shared Gradle cache: the build cannot write it" cachewrite; fi
 
 # 12. upstream main moved past the reviewed sha: build refuses and names the new sha, no APK
