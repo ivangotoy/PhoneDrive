@@ -68,6 +68,19 @@ class RenameScriptTest {
         assertEquals(listOf("a.iso", "b.iso"), names())
     }
 
+    /** A file with the step name is never overwritten: the rename is refused with its name, nothing moves. */
+    @Test fun aFileWithTheStepNameIsInTheWay() {
+        val a = file("a.iso", "a")
+        Files.createLink(File(dir, "b.iso").toPath(), a.toPath())
+        file("b.iso.phonedrive-rename", "keep")
+        assertEquals(
+            "b.iso.phonedrive-rename is in the way: rename or delete it first.",
+            rename("a.iso", "b.iso").exceptionOrNull()?.message,
+        )
+        assertEquals(listOf("a.iso", "b.iso", "b.iso.phonedrive-rename"), names())
+        assertEquals("keep", File(dir, "b.iso.phonedrive-rename").readText())
+    }
+
     @Test fun theStepNameIsVisibleAndNextToTheTarget() {
         assertEquals("/data/media/0/iso/Kali.iso.phonedrive-rename", RenameScript.step("/data/media/0/iso/Kali.iso"))
         assertTrue(RenameScript.of("/x/kali.iso", "/x/Kali.iso").contains("'/x/Kali.iso.phonedrive-rename'"))
