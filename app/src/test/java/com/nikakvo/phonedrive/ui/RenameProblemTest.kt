@@ -31,6 +31,12 @@ class RenameProblemTest {
         assertEquals("An image with this name already exists", of("ubuntu 24.04.img "))
     }
 
+    /** Only the image itself is skipped: another image named like it except for case still counts. */
+    @Test fun anotherImageThatDiffersOnlyByCaseStillCounts() {
+        val both = listOf("kali.iso", "KALI.ISO")
+        assertEquals("An image with this name already exists", RenameProblem.of("Kali.iso", "kali.iso", both))
+    }
+
     @Test fun onlyTheCaseOfItsOwnNameMayChange() {
         assertNull(of("Kali.iso"))
         assertNull(of("KALI.ISO"))
