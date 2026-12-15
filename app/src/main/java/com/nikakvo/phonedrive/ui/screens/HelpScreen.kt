@@ -97,9 +97,10 @@ private val sections = listOf(
             "Compressed / archive" to "gzip, xz, bzip2, zstd or ZIP: tap it to unpack it into an image next to it (see " +
                 "Image tools). 7-Zip cannot be unpacked by PhoneDrive - unpack it on the PC.",
             "Cannot be hosted" to "WIM/ESD, QCOW2, VHDX and dynamic VHD files are not raw disks.",
-            "Checksum list" to "SHA1SUMS, SHA256SUMS, SHA512SUMS, MD5SUMS or CHECKSUM files (also with a prefix, like " +
-                "kali-SHA256SUMS.txt) and *.sha1 / *.sha256 / *.sha512 / *.md5 files (also ending in sum or .txt, like " +
-                "x.iso.sha256sum), used by Verify against checksum list.",
+            "Checksum list" to "SHA1SUMS, SHA256SUMS, SHA512SUMS, MD5SUMS or CHECKSUMS files (also without the last S, " +
+                "after a prefix ending in -, _ or . and with any ending, like kali-SHA256SUMS.txt) and *.sha1 / *.sha256 / " +
+                "*.sha512 / *.md5 files (also ending in sum or .txt, like x.iso.sha256sum), in upper or lower case, used " +
+                "by Verify against checksum list.",
         )),
         Block.P("The first word and the colour of the type icon show what an image is for:"),
         Block.Rows(listOf(
