@@ -9,7 +9,8 @@ fun formatSize(bytes: Long): String {
     val units = listOf("KB", "MB", "GB", "TB")
     var v = bytes.toDouble() / 1024
     var i = 0
-    while (v >= 1024 && i < units.lastIndex) { v /= 1024; i++ }
+    // From 1023.5 the value shows as "1024" (no decimal from 100 on): carry it to the next unit, "1 MB" (fork).
+    while (v >= 1023.5 && i < units.lastIndex) { v /= 1024; i++ }
     // Decide on the value as shown (one decimal): 1.0002 MB is "1 MB" like 1 MB itself, not "1.0 MB".
     val r = Math.round(v * 10) / 10.0
     return if (r >= 100 || r == Math.floor(r)) String.format(Locale.getDefault(), "%.0f %s", v, units[i])

@@ -33,6 +33,17 @@ class FormatTest {
         assertEquals("5120 TB", formatSize(5L * 1024 * 1024 * 1024 * mib))
     }
 
+    /** A value that would show as "1024" goes to the next unit (fork). */
+    @Test fun unitBoundaries() {
+        assertEquals("1023 KB", formatSize(1_048_063))
+        assertEquals("1 MB", formatSize(1_048_064))
+        assertEquals("1 MB", formatSize(mib - 1))
+        assertEquals("1023 MB", formatSize(1023 * mib + mib / 2 - 1))
+        assertEquals("1 GB", formatSize(1023 * mib + mib / 2))
+        assertEquals("1 TB", formatSize(1024L * 1024 * mib - 1))
+        assertEquals("1024 TB", formatSize(1024L * 1024 * 1024 * mib - 1))
+    }
+
     @Test fun speeds() {
         assertEquals("USB 2.0 high speed (480 Mbit/s)", speedLabel("high-speed"))
         assertEquals("USB 3 SuperSpeed (5 Gbit/s)", speedLabel("SUPER-SPEED"))
