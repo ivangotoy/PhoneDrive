@@ -48,6 +48,19 @@ class ZipChoiceTest {
         assertEquals(disk, ZipChoice.pick(items, "drivers/drivers.img"))
     }
 
+    /**
+     * A name the ZIP lists twice: Unpack's run finds the first entry with that name, so the list shows that one only
+     * and it is the one taken, chosen or not, even when the later entry is larger.
+     */
+    @Test fun aNameListedTwiceIsItsFirstEntryOnly() {
+        val first = item("a.img", 1_000)
+        val later = item("a.img", 5_000)
+        val items = listOf(first, readme, later)
+        assertEquals(listOf(first, readme), ZipChoice.files(items))
+        assertEquals(first, ZipChoice.pick(items, null))
+        for (row in ZipChoice.files(items)) assertEquals(row.name, row, ZipChoice.pick(items, row.name))
+    }
+
     @Test fun labelsShowControlCharactersAsInTheUnpackedName() {
         assertEquals("dir/a_1|2|init.img", ZipChoice.label(item("dir/a\n1|2|init.img", 1)))
         assertEquals("b_c.iso", ZipChoice.label(item("b\rc.iso", 1)))

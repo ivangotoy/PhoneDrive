@@ -131,7 +131,8 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   whole `hash  name` line works too; a checksum of another type, or text with none, says so.
 - Unpack of a ZIP that holds several files lists them in its dialog (name and size, image files first, largest
   first) and unpacks the one you choose, with its name, size and space check. With no choice it takes the same file
-  as before (the largest image). Before, only that file could be unpacked on the phone.
+  as before (the largest image). Before, only that file could be unpacked on the phone. A name the ZIP lists twice
+  counts once, as its first entry, the one unpacking finds.
 
 The fork's own JVM tests:
 
@@ -153,8 +154,9 @@ The fork's own JVM tests:
 - the progress of an unpack, with a zstd file that unpacks to more than its first frame;
 - sizes just under the next unit, and sizes under another phone language;
 - the Expected checksum field: match in any case, mismatch, a pasted line, another type, and text with no checksum;
-- the files of a ZIP the Unpack dialog lists and the one it takes when none is chosen, and through Unpack's plan the
-  chosen file's name, size and refusal text, and the list a refused file still brings.
+- the files of a ZIP the Unpack dialog lists and the one it takes when none is chosen (a name the ZIP lists twice
+  counts once, as its first entry), and through Unpack's plan the chosen file's name, size and refusal text, and the
+  list a refused file still brings.
 
 Upstream's tests cover the rest.
 
