@@ -120,6 +120,8 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
 - A size just under the next unit shows in that unit: "1 MB", not "1024 KB" (the same for MB, GB and TB).
 - Rename shows why a name cannot be used, with the texts of Create image, and refuses the name of another image
   (case ignored) before the tap instead of after it.
+- Eject from the Quick Settings tile says why when it is refused (for example "The PC is still using the drive"),
+  like Eject in the notification. Before, the tile showed nothing and kept its Eject label.
 
 The fork's own JVM tests:
 

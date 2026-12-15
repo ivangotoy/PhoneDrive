@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import android.widget.Toast
 import com.nikakvo.phonedrive.PhoneDriveApp
 import com.nikakvo.phonedrive.data.Paths
 import com.nikakvo.phonedrive.ui.MainActivity
@@ -58,8 +59,12 @@ class EjectTileService : TileService() {
     override fun onClick() {
         super.onClick()
         if (last?.loaded == true) {
+            val app = applicationContext
             PhoneDriveApp.appScope.launch(Dispatchers.Main) {
-                HostController.eject()
+                // A refused eject (the PC still holds a drive) says why, like Eject in the notification (fork).
+                HostController.eject().onFailure { e ->
+                    Toast.makeText(app, e.message ?: "Could not eject.", Toast.LENGTH_LONG).show()
+                }
                 refresh()
             }
         } else {
