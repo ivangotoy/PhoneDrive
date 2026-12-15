@@ -368,13 +368,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val title = "Unpacking ${img.name}..."
             _busy.value = Busy(title, cancellable = true, progress = 0f, step = null)
             Unpack.run(getApplication(), img, plan) { read, total, written ->
-                val total2 = plan.size
-                _busy.value = Busy(
-                    title, cancellable = true,
-                    progress = if (total2 != null && total2 > 0) (written.toFloat() / total2).coerceIn(0f, 1f)
-                    else if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) else 0f,
-                    step = formatSize(written) + (total2?.let { " of " + formatSize(it) } ?: "") + " unpacked",
-                )
+                val (progress, step) = UnpackProgress.of(plan.packed, plan.size, read, total, written)
+                _busy.value = Busy(title, cancellable = true, progress = progress, step = step)
             }
                 .onSuccess {
                     _busy.value = Busy(title, false, progress = 1f, step = "Done - ${plan.outName} is ready")

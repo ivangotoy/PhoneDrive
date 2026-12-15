@@ -259,8 +259,9 @@ private val sections = listOf(
                 "under the result to see Match or MISMATCH; a whole line with the file name also works.",
             "Unpack" to "For gzip, xz, bzip2, zstd and ZIP files (also by tapping them). PhoneDrive unpacks them itself, " +
                 "no tools on the phone needed. The new image gets the name without .gz/.xz/... (from a ZIP: the image " +
-                "inside it, or its largest file). The size after unpacking is known in advance for ZIP, xz and most zstd " +
-                "files; PhoneDrive checks the free space first and always keeps 256 MB free. The image is written " +
+                "inside it, or its largest file). The size after unpacking is known in advance for ZIP and xz files, and " +
+                "for most zstd files at least the size of their first part (a zstd file can hold more); PhoneDrive " +
+                "checks the free space first and always keeps 256 MB free. The image is written " +
                 "under a hidden name and appears only when it is complete, so Cancel or a full phone leave nothing " +
                 "behind. Tick \"Delete ... after unpacking\" to remove the packed file when it is done.",
             "Rename" to "Changes the file name. When a name cannot be used, the reason shows under the field.",

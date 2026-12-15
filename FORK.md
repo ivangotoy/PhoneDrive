@@ -116,6 +116,9 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   file with the new name, or a second hard link to the image, is still refused.
 - Unpack takes a zstd file made of several frames (for example two .zst files joined): it unpacks to more than its
   first frame says, which is no longer refused as damaged. Fewer bytes than that still are.
+- For such a zstd file the Unpack dialog says "Size after unpacking: at least <size>" and that unpacking stops
+  if the space runs out, and the progress bar follows the packed file read. Before, it showed the first frame's
+  size as the whole size, and the progress stopped at 100% with "500 B of 300 B unpacked".
 - Sizes always show a dot and Western digits ("1.5 GB"), like the rest of the English UI, whatever the phone language.
 - A size just under the next unit shows in that unit: "1 MB", not "1024 KB" (the same for MB, GB and TB).
 - Rename shows why a name cannot be used, with the texts of Create image, and refuses the name of another image
@@ -143,6 +146,7 @@ The fork's own JVM tests:
 - Rename on a real `sh`: a plain rename, a case-only change, and another file or a second hard link refused (the
   case-ignoring case runs when java.io.tmpdir is on a casefolded folder);
 - the size check after unpacking, with a zstd file of two frames;
+- the progress of an unpack, with a zstd file that unpacks to more than its first frame;
 - sizes just under the next unit, and sizes under another phone language;
 - the Expected checksum field: match in any case, mismatch, a pasted line, another type, and text with no checksum.
 

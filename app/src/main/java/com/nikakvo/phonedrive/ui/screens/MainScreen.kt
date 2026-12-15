@@ -547,14 +547,16 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
                             else -> {
                                 p.zipEntry?.let { Text("File in the ZIP: ${it.name}") }
                                 Text("New image: ${p.outName}")
-                                Text("Size after unpacking: " + (p.size?.let { formatSize(it) }
+                                // zstd: the size is the first frame's; a file of several frames unpacks to more (fork)
+                                val zstd = p.packed == Packed.ZSTD
+                                Text("Size after unpacking: " + (p.size?.let { (if (zstd) "at least " else "") + formatSize(it) }
                                     ?: "not known before unpacking - often several times ${formatSize(d.img.size)}"))
                                 p.free?.let { Text("Free on the phone: ${formatSize(it)}") }
                                 if (tooBig) Text(
                                     "Not enough space: the phone needs ${formatSize(need)} free (the image plus " +
                                         "${formatSize(Unpacker.RESERVE)} kept free).",
                                     color = Bad,
-                                ) else if (p.size == null) Text(
+                                ) else if (p.size == null || zstd) Text(
                                     "If the space runs out, unpacking stops and nothing is kept.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
