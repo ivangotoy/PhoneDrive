@@ -108,6 +108,49 @@ class UnpackPlanTest {
         assertEquals("x.img", PackedFiles.outName(".x.img.gz", Packed.GZIP, null, emptyList()))
     }
 
+    private fun planEntry(bytes: ByteArray, entry: String?) =
+        runBlocking { Unpack.plan(serve("archive.zip", bytes), Packed.ZIP, emptyList(), "/sdcard/iso", entry) }
+
+    /** A ZIP of several files: the file chosen in the Unpack dialog is the plan's entry, name and size (fork). */
+    @Test fun theChosenZipFileIsWhatThePlanUnpacks() {
+        val drivers = random(30_000)
+        val bytes = zip(
+            "readme.txt" to "read me".toByteArray(), "win/" to null, "win/disk.img" to image,
+            "drivers/.drivers.img" to drivers, "odd/a\n1.img" to random(20),
+        )
+        val def = planEntry(bytes, null).getOrThrow()
+        assertEquals("win/disk.img", def.zipEntry?.name)
+        assertEquals("disk.img", def.outName)
+        assertEquals(100_000L, def.size)
+
+        val p = planEntry(bytes, "drivers/.drivers.img").getOrThrow()
+        assertEquals("drivers/.drivers.img", p.zipEntry?.name)
+        assertEquals("drivers.img", p.outName)
+        assertEquals(30_000L, p.size)
+        assertEquals(def.zipFiles, p.zipFiles)
+        assertEquals("a_1.img", planEntry(bytes, "odd/a\n1.img").getOrThrow().outName)
+        // a folder or a name not in the ZIP: the default
+        assertEquals("win/disk.img", planEntry(bytes, "win/").getOrThrow().zipEntry?.name)
+        assertEquals("win/disk.img", planEntry(bytes, "gone.img").getOrThrow().zipEntry?.name)
+        // the dialog's list: image-like files first, largest first, the default heading it
+        assertEquals(
+            listOf("win/disk.img", "drivers/.drivers.img", "odd/a\n1.img", "readme.txt"),
+            def.zipFiles.map { it.name },
+        )
+    }
+
+    @Test fun aRefusalNamesTheChosenFile() {
+        val bytes = zip("disk.img" to image, "small.img" to random(10))
+        assertEquals(
+            "small.img uses a compression method PhoneDrive cannot unpack (14). Unpack it on the PC.",
+            planEntry(patchDir(bytes, method = 14), "small.img").exceptionOrNull()?.message,
+        )
+        assertEquals(
+            "small.img in this ZIP is password protected. Unpack it on the PC.",
+            planEntry(patchDir(bytes, flags = 1), "small.img").exceptionOrNull()?.message,
+        )
+    }
+
     @Test fun zip64() {
         val ch = SeekableInMemoryByteChannel()
         ZipArchiveOutputStream(ch).use { z ->

@@ -359,8 +359,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** What unpacking [img] will do (name, size, free space), or why it cannot. */
-    suspend fun unpackPlan(img: ImageFile, packed: Packed): Result<UnpackPlan> =
-        Unpack.plan(img, packed, images.value.map { it.name }, prefs.current().imageDir)
+    suspend fun unpackPlan(img: ImageFile, packed: Packed, zipEntry: String? = null): Result<UnpackPlan> =
+        Unpack.plan(img, packed, images.value.map { it.name }, prefs.current().imageDir, zipEntry)
 
     /** Unpacks [img] into an image next to it, with progress and Cancel. [deleteAfter] removes [img] when done. */
     fun unpack(img: ImageFile, plan: UnpackPlan, deleteAfter: Boolean) {

@@ -99,6 +99,8 @@ import com.nikakvo.phonedrive.data.ListView
 import com.nikakvo.phonedrive.data.Packed
 import com.nikakvo.phonedrive.data.Unpack as Unpacker
 import com.nikakvo.phonedrive.data.UnpackPlan
+import com.nikakvo.phonedrive.data.ZipChoice
+import com.nikakvo.phonedrive.data.ZipItem
 import com.nikakvo.phonedrive.data.SortBy
 import com.nikakvo.phonedrive.data.Kind
 import com.nikakvo.phonedrive.data.ImageFile
@@ -525,8 +527,14 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
             var plan by remember(d) { mutableStateOf<UnpackPlan?>(null) }
             var error by remember(d) { mutableStateOf<String?>(null) }
             var deleteAfter by remember(d) { mutableStateOf(false) }
-            LaunchedEffect(d) {
-                vm.unpackPlan(d.img, d.packed).onSuccess { plan = it }.onFailure { error = it.message ?: "Cannot unpack this file." }
+            // A ZIP of several files: the file chosen in the list re-plans name, size and space (fork).
+            var chosen by remember(d) { mutableStateOf<String?>(null) }
+            var zipFiles by remember(d) { mutableStateOf(emptyList<ZipItem>()) }
+            var pickOpen by remember(d) { mutableStateOf(false) }
+            LaunchedEffect(d, chosen) {
+                plan = null; error = null
+                vm.unpackPlan(d.img, d.packed, chosen).onSuccess { plan = it; zipFiles = it.zipFiles }
+                    .onFailure { error = it.message ?: "Cannot unpack this file." }
             }
             val p = plan
             val need = p?.let { (it.size ?: d.img.size) + Unpacker.RESERVE }
@@ -537,6 +545,22 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
                 title = { FileName(d.img.name, prefix = "Unpack ", suffix = "?") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (zipFiles.size > 1) Box {
+                            val cur = zipFiles.firstOrNull { it.name == chosen } ?: zipFiles.first()
+                            Text(
+                                "File in the ZIP: ${ZipChoice.label(cur)} (${formatSize(cur.size)}) - CHANGE",
+                                Modifier.clickable { pickOpen = true },
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            DropdownMenu(expanded = pickOpen, onDismissRequest = { pickOpen = false }) {
+                                zipFiles.forEach { f ->
+                                    DropdownMenuItem(
+                                        text = { Text("${ZipChoice.label(f)} (${formatSize(f.size)})") },
+                                        onClick = { pickOpen = false; chosen = f.name },
+                                    )
+                                }
+                            }
+                        }
                         when {
                             error != null -> Text(error.orEmpty(), color = Bad)
                             p == null -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -545,7 +569,7 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
                                 Text("Reading ${d.packed.label} file...")
                             }
                             else -> {
-                                p.zipEntry?.let { Text("File in the ZIP: ${it.name}") }
+                                if (zipFiles.size <= 1) p.zipEntry?.let { Text("File in the ZIP: ${it.name}") }
                                 Text("New image: ${p.outName}")
                                 // zstd: the size is the first frame's; a file of several frames unpacks to more (fork)
                                 val zstd = p.packed == Packed.ZSTD

@@ -25,6 +25,8 @@ data class UnpackPlan(
     /** Exact unpacked size (ZIP, xz, zstd with a size in its header), null = unknown until it is unpacked. */
     val size: Long?,
     val free: Long?,
+    /** A ZIP's files the dialog offers ([ZipChoice.files]), the one in [zipEntry] among them; empty otherwise (fork). */
+    val zipFiles: List<ZipItem> = emptyList(),
 )
 
 /**
@@ -98,13 +100,17 @@ object Unpack {
         runCatching { SeekableXZInputStream(RootSeekable(img.rootPath, img.size)).use { it.length() } }.getOrNull()
     }
 
-    /** Works out the output name and the unpacked size. */
-    suspend fun plan(img: ImageFile, packed: Packed, taken: Collection<String>, userDir: String): Result<UnpackPlan> = runCatching {
+    /** Works out the output name and the unpacked size. [zipEntry]: the file chosen in a ZIP, null = the default. */
+    suspend fun plan(
+        img: ImageFile, packed: Packed, taken: Collection<String>, userDir: String, zipEntry: String? = null,
+    ): Result<UnpackPlan> = runCatching {
         var entry: ZipItem? = null
+        var zipFiles = emptyList<ZipItem>()
         val size: Long? = when (packed) {
             Packed.ZIP -> {
                 val items = zipItems(img).getOrThrow()
-                entry = PackedFiles.chooseEntry(items) ?: fail("This ZIP file has no files in it.")
+                zipFiles = ZipChoice.files(items)
+                entry = ZipChoice.pick(items, zipEntry) ?: fail("This ZIP file has no files in it.")
                 if (entry.encrypted) fail("${entry.baseName} in this ZIP is password protected. Unpack it on the PC.")
                 if (entry.method != 0 && entry.method != 8 && entry.method != 9 && entry.method != 12)
                     fail("${entry.baseName} uses a compression method PhoneDrive cannot unpack (${entry.method}). Unpack it on the PC.")
@@ -114,7 +120,7 @@ object Unpack {
             Packed.ZSTD -> PackedFiles.zstdContentSize(readBytes(img.rootPath, 0, 18))
             Packed.GZIP, Packed.BZIP2 -> null
         }
-        UnpackPlan(packed, PackedFiles.outName(img.name, packed, entry?.name, taken), entry, size, Images.freeSpace(userDir))
+        UnpackPlan(packed, PackedFiles.outName(img.name, packed, entry?.name, taken), entry, size, Images.freeSpace(userDir), zipFiles)
     }
 
     /** Counts the packed bytes read, for the progress bar. */

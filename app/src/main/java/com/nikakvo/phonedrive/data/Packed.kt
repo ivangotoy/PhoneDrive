@@ -16,7 +16,7 @@ data class ZipItem(val name: String, val size: Long, val packedSize: Long, val m
 
 /** Pure helpers for unpacking: names, ZIP central directory, zstd frame header. No I/O (unit tested on Linux). */
 object PackedFiles {
-    private val imageExts = listOf(".img", ".iso", ".bin", ".raw", ".dd", ".vhd", ".dmg")
+    internal val imageExts = listOf(".img", ".iso", ".bin", ".raw", ".dd", ".vhd", ".dmg")
 
     /** True when [name] ends in a file type (".img", ".iso", ...), not just in a version like "24.04". */
     private fun hasExt(name: String): Boolean {
