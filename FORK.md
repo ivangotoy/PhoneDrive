@@ -151,7 +151,8 @@ The fork's own JVM tests:
 - Rename on a real `sh`: a plain rename, a case-only change, and another file or a second hard link refused (the
   case-ignoring case runs when java.io.tmpdir is on a casefolded folder);
 - the size check after unpacking, with a zstd file of two frames;
-- the progress of an unpack, with a zstd file that unpacks to more than its first frame;
+- the progress of an unpack, with a zstd file that unpacks to more than its first frame, and with an empty file from
+  a ZIP;
 - sizes just under the next unit, and sizes under another phone language;
 - the Expected checksum field: match in any case, mismatch, a pasted line, another type, and text with no checksum;
 - the files of a ZIP the Unpack dialog lists and the one it takes when none is chosen (a name the ZIP lists twice

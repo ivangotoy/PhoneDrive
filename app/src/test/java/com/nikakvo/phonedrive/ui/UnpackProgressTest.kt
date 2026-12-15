@@ -26,4 +26,9 @@ class UnpackProgressTest {
         assertEquals(0.25f to "1 KB unpacked", UnpackProgress.of(Packed.GZIP, null, 25, 100, 1024))
         assertEquals(0f to "0 B unpacked", UnpackProgress.of(Packed.BZIP2, null, 0, 0, 0))
     }
+
+    /** An empty file taken from a ZIP (size 0): the bar follows the packed bytes read, never 0 / 0. */
+    @Test fun anEmptyFileFollowsThePackedBytes() {
+        assertEquals(1f to "0 B of 0 B unpacked", UnpackProgress.of(Packed.ZIP, 0, 100, 100, 0))
+    }
 }
