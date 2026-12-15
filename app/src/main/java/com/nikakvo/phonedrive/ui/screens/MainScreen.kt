@@ -623,7 +623,7 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
                             ExpectedChecksum.Verdict.MATCH -> "Checksum matches"
                             ExpectedChecksum.Verdict.MISMATCH -> "Checksum MISMATCH: the image differs from the file " +
                                 "this checksum is for. It was changed or damaged, or the checksum is for another version."
-                            ExpectedChecksum.Verdict.OTHER_TYPE -> "This is a $other checksum, not ${d.type.label}. " +
+                            ExpectedChecksum.Verdict.OTHER_TYPE -> "This checksum is $other, not ${d.type.label}. " +
                                 "Calculate $other to compare it."
                             ExpectedChecksum.Verdict.NO_CHECKSUM -> "No checksum found: a ${d.type.label} checksum is " +
                                 "${ExpectedChecksum.length(d.type)} characters 0-9 and a-f."
