@@ -1,14 +1,14 @@
 # PhoneDrive fork
 
 This repository is a fork of [nikakvo/PhoneDrive](https://github.com/nikakvo/PhoneDrive) (MIT). The app is
-upstream's PhoneDrive with the fixes listed below. This fork builds and signs its own APK releases. The README,
+upstream's PhoneDrive with the changes listed below. This fork builds and signs its own APK releases. The README,
 BUILD.md and the in-app links all describe upstream.
 
 ## Releases
 
 Releases are published at <https://git.digtvbg.com/ivangotoy/PhoneDrive/releases>:
 
-- tag `v<versionName>-ci<run>`, for example `v1.2.0-ci2`;
+- tag `v<versionName>-ci<run>`, for example `v1.2.1-ci10`;
 - one asset, `PhoneDrive-<tag>.apk`;
 - the release text lists the upstream commit that was merged, the APK's sha256 and the signing certificate.
 
@@ -90,49 +90,42 @@ its header). It covers:
 
 ## Fork changes to the app
 
-- Detection: in a disk image cut short, each partition's boot sector stays paired with its own partition, so
-  file systems, the "file system bigger than its space" warning and the family are no longer mixed up.
-- Resize with "Erase and use the full size" reads the drive label from the partition that holds the first file
-  system listed, for example the EFI partition after a BIOS boot partition.
-- Rename checks the trimmed name that is actually used.
-- The image list is read again when any drive is ejected, not only Drive 1.
-- Unpack quotes the image name in its root script: a crafted file name inside a ZIP can no longer run commands
-  as root. Control characters in a name inside a ZIP become `_`.
-- The image list and the folder picker skip names that hold a line break (newline or carriage return). The app
-  reads root output line by line, so such a name could add a made-up row whose path is chosen by whoever named
-  the file, and Delete, Rename or Host would then act on that path as root.
-- Rename, Create image and New folder refuse a name with a control character (newline, tab, ...). A folder
-  that already has such a name keeps working.
-- Root scripts print folder names and write the hosted image's path with printf, not echo: a folder named `-n`
-  no longer disappears from the folder picker, and the phone's shell no longer changes names with a backslash.
-- Unpack drops the dots at the start of the name of the file inside a ZIP (`.disk.img` -> `disk.img`). The image
-  list skips names that start with a dot, so the unpacked image used space but could not be seen or deleted.
-- Unpack with "Delete after" says the packed file was deleted only when it was; otherwise it says why it could not
-  be deleted.
-- Each unpack first removes every unpack temp file (`.phonedrive-unpack-*.part`) in the images folder, so a
-  temp file left behind when the app was killed or the phone restarted during an unpack does not stay forever.
-- The pid file of a long root job and the scratch file system made while creating an image are kept in the app's
-  own cache folder, not in /data/local/tmp. The adb shell user can write /data/local/tmp, so it could have swapped
-  them for links and made root overwrite or read a file of its choice, or stop a process of its choice on Cancel.
+Upstream 1.2.1 already includes the fixes this fork sent upstream, and upstream's own versions of the control-character
+and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstream.sha`, the fork changes:
+
+- Root scripts print folder names and Unpack's "already exists" text with printf, not echo, and the USB gadget code
+  reads its state and writes the drive name and the hosted image's path with printf. A folder named `-n` no longer
+  disappears from the folder picker, and the phone's shell no longer changes names with a backslash.
 - Cancel stops only a long root job this app has running now. A pid file left by a job that never ended (phone
   restarted, root shell killed) names a process that may be another one by now: it is removed before the next job
   starts, and Cancel with no job running stops nothing.
-- When the kernel refuses an image and putting the USB mode back fails too, the app keeps the old USB mode, so
-  the next Eject can still put it back.
-- Ejecting every drive empties each drive on its own: a drive the PC still holds no longer keeps the other
-  drive loaded. The USB mode goes back only when every drive is empty.
-- Calculate checksum and Verify show a progress bar and the amount checked instead of only a spinner. Root reads
-  how far the hashing tool is in the image (its file offset in /proc). Where that cannot be read, the dialog keeps
-  its spinner.
-- JVM tests cover the whole detection pipeline on generated images, the checksum-list lookup behind Verify,
-  root command quoting and the small format and path helpers. They also cover the token and path check of a
-  "Host <image>" home screen shortcut, the one request another app can send to make PhoneDrive host a file. They also cover how the app reads root shell output
-  for the USB gadget, its drives and link state (also ejecting every drive while the PC holds one), and for the images folder (file list, free space, sub-folders).
-  They also cover Unpack's plan on ZIP, ZIP64, xz and zstd files built in the tests: output name (also for a file inside a ZIP whose name starts with a dot), exact size and
-  the refusals. `RootShell.run` and `RootShell.runLong` go through replaceable runners so these tests can feed
-  canned output. The image list, folder picker and unpack temp-file cleanup scripts also run with a real `sh` on
-  test folders (also folder names such as `-n` or with a backslash). So do the long root jobs, through the real pid-file wrapper: Create (blank, and FAT32 with no
-  table, MBR or GPT, read back by detection; names with a control character refused, also for a new folder), Erase and use the full size, Resize, Checksum, and Cancel of a
-  running checksum, and a left-over pid file that Cancel leaves alone. So does reading how far a running checksum is, from a process that holds the image open.
+- Ejecting every drive empties each drive on its own: a drive the PC still holds no longer keeps the other drive
+  loaded. The USB mode goes back only when every drive is empty.
+- When the kernel refuses an image and putting the USB mode back fails too, the app keeps the old USB mode, so the
+  next Eject can still put it back.
+- Calculate checksum and Verify show a progress bar and the amount checked instead of only a spinner. Root reads how
+  far the hashing tool is in the image (its file offset in /proc). Where that cannot be read, the dialog keeps its
+  spinner.
+- Unpack with "Delete after" says the packed file was deleted only when it was; otherwise it says why it could not
+  be deleted.
+- Creating an image or a folder refuses a name with a control character also below the dialogs (Images.create and
+  Images.ensureDir), with the dialogs' text. A folder that already has such a name keeps working.
+- Help's "Checksum list" row names every checksum list Verify reads.
+
+The fork's own JVM tests:
+
+- the long root jobs on a real `sh`, through the real pid-file wrapper: Create (blank, and FAT32 with no table, MBR or
+  GPT, read back by detection; names with a control character refused, also for a new folder), Erase and use the full
+  size, Resize, Checksum and Cancel of a running checksum (`RootShell.runLong` goes through a replaceable
+  `RootShell.longRunner` for this);
+- a left-over pid file that Cancel leaves alone;
+- how far a running checksum is, read from a process that holds the image open;
+- the token and path check of a "Host <image>" home screen shortcut, the one request another app can send to make
+  PhoneDrive host a file;
+- ejecting every drive while the PC holds one;
+- folder names such as `-n` or with a backslash in the folder picker;
+- the output name of a file inside a ZIP whose name starts with a dot, through Unpack's plan.
+
+Upstream's tests cover the rest.
 
 To build it yourself, see [BUILD.md](BUILD.md).
