@@ -384,11 +384,15 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
         is Dlg.Rename -> {
             var name by remember(d) { mutableStateOf(d.img.name) }
             val target = com.nikakvo.phonedrive.ui.RenameName.target(name, d.img.name)
-            val valid = target != null
+            val problem = com.nikakvo.phonedrive.ui.RenameProblem.of(name, d.img.name, images.map { it.name })
+            val valid = target != null && problem == null
             AlertDialog(
                 onDismissRequest = { dlg = null },
                 title = { Text("Rename image") },
-                text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("File name") }) },
+                text = {
+                    OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("File name") },
+                        isError = problem != null, supportingText = { problem?.let { Text(it) } })
+                },
                 confirmButton = {
                     TextButton(enabled = valid, onClick = { target?.let { vm.rename(d.img, it) }; dlg = null }) { Text("RENAME") }
                 },

@@ -111,6 +111,8 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
 - Creating an image or a folder refuses a name with a control character also below the dialogs (Images.create and
   Images.ensureDir), with the dialogs' text. A folder that already has such a name keeps working.
 - Help's "Checksum list" row names every checksum list Verify reads.
+- Rename shows why a name cannot be used, with the texts of Create image, and refuses the name of another image
+  (case ignored) before the tap instead of after it.
 
 The fork's own JVM tests:
 
@@ -124,7 +126,8 @@ The fork's own JVM tests:
   PhoneDrive host a file;
 - ejecting every drive while the PC holds one;
 - folder names such as `-n` or with a backslash in the folder picker;
-- the output name of a file inside a ZIP whose name starts with a dot, through Unpack's plan.
+- the output name of a file inside a ZIP whose name starts with a dot, through Unpack's plan;
+- the reason the Rename dialog shows for a name.
 
 Upstream's tests cover the rest.
 
