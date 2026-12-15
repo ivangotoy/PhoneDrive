@@ -111,6 +111,7 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
 - Creating an image or a folder refuses a name with a control character also below the dialogs (Images.create and
   Images.ensureDir), with the dialogs' text. A folder that already has such a name keeps working.
 - Help's "Checksum list" row names every checksum list Verify reads.
+- Sizes always show a dot and Western digits ("1.5 GB"), like the rest of the English UI, whatever the phone language.
 - A size just under the next unit shows in that unit: "1 MB", not "1024 KB" (the same for MB, GB and TB).
 - Rename shows why a name cannot be used, with the texts of Create image, and refuses the name of another image
   (case ignored) before the tap instead of after it.
@@ -129,7 +130,7 @@ The fork's own JVM tests:
 - folder names such as `-n` or with a backslash in the folder picker;
 - the output name of a file inside a ZIP whose name starts with a dot, through Unpack's plan;
 - the reason the Rename dialog shows for a name.
-- sizes just under the next unit.
+- sizes just under the next unit, and sizes under another phone language.
 
 Upstream's tests cover the rest.
 

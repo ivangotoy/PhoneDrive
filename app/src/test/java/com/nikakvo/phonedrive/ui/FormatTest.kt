@@ -44,6 +44,15 @@ class FormatTest {
         assertEquals("1024 TB", formatSize(1024L * 1024 * 1024 * mib - 1))
     }
 
+    /** A dot and Western digits whatever the phone language, like the rest of the English UI (fork). */
+    @Test fun sizesIgnoreThePhoneLanguage() {
+        for (tag in listOf("bg", "de-DE", "fr-FR", "ar-EG")) {
+            Locale.setDefault(Locale.forLanguageTag(tag))
+            assertEquals(tag, "1.5 GB", formatSize(1536 * mib))
+            assertEquals(tag, "150 MB", formatSize(150 * mib))
+        }
+    }
+
     @Test fun speeds() {
         assertEquals("USB 2.0 high speed (480 Mbit/s)", speedLabel("high-speed"))
         assertEquals("USB 3 SuperSpeed (5 Gbit/s)", speedLabel("SUPER-SPEED"))

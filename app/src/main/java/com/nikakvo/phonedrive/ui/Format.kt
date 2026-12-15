@@ -13,8 +13,9 @@ fun formatSize(bytes: Long): String {
     while (v >= 1023.5 && i < units.lastIndex) { v /= 1024; i++ }
     // Decide on the value as shown (one decimal): 1.0002 MB is "1 MB" like 1 MB itself, not "1.0 MB".
     val r = Math.round(v * 10) / 10.0
-    return if (r >= 100 || r == Math.floor(r)) String.format(Locale.getDefault(), "%.0f %s", v, units[i])
-    else String.format(Locale.getDefault(), "%.1f %s", r, units[i])
+    // English like the rest of the UI: the phone language would show "1,5 GB" or other digits (fork).
+    return if (r >= 100 || r == Math.floor(r)) String.format(Locale.ENGLISH, "%.0f %s", v, units[i])
+    else String.format(Locale.ENGLISH, "%.1f %s", r, units[i])
 }
 
 /** Fixed English format, like the rest of the UI (the system language would mix in e.g. Bulgarian words). */
