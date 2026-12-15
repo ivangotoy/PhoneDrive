@@ -105,7 +105,7 @@ class ImagesLongJobTest {
 
     /** Like Rename: an image or a new folder whose name holds a control character is refused, nothing is made. */
     @Test fun createAndNewFolderRefuseControlCharacters() {
-        val refused = "The name cannot contain a line break, tab or other control character"
+        val refused = "The name cannot contain control characters"
         for (n in listOf("a\nb.img", "cr\r.img", "tab\there.img", "nul\u0001.img")) {
             val r = runBlocking { Images.create(dir.absolutePath, n, mib) }
             assertEquals(n, refused, r.exceptionOrNull()?.message)

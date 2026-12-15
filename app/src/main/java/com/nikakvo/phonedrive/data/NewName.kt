@@ -6,7 +6,8 @@ package com.nikakvo.phonedrive.data
  * space unseen, and a folder path with one would break every line of the list.
  */
 internal object NewName {
-    const val CONTROL = "The name cannot contain a line break, tab or other control character"
+    /** The same text as the Create image and New folder dialogs (ui/NameCheck). */
+    const val CONTROL = "The name cannot contain control characters"
 
     fun hasControl(name: String): Boolean = name.any { it.isISOControl() }
 }
