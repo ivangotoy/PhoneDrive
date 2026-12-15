@@ -182,8 +182,8 @@ object Unpack {
             }
             out.close()
             if (writer.waitFor() != 0) fail(noSpaceOr(dir, "Writing the image failed."))
-            if (plan.size != null && written != plan.size)
-                fail("The unpacked image has $written bytes, ${plan.size} were expected. The file may be damaged.")
+            // zstd of several frames unpacks to more than its first header says (fork).
+            UnpackSize.problem(plan.packed, plan.size, written)?.let { fail(it) }
             onProgress(img.size, img.size, written)
             val fix = RootShell.run(UnpackScript.finish(tmp, target, dir, plan.outName))
             if (!fix.ok) fail(fix.errorText.ifEmpty { "Could not rename the unpacked image." })

@@ -114,6 +114,8 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
 - Renaming an image to the same name in another case ("kali.iso" -> "Kali.iso") also works where the phone's
   storage ignores case: it goes through a second name, `<new name>.phonedrive-rename`, then to the new name. Another
   file with the new name, or a second hard link to the image, is still refused.
+- Unpack takes a zstd file made of several frames (for example two .zst files joined): it unpacks to more than its
+  first frame says, which is no longer refused as damaged. Fewer bytes than that still are.
 - Sizes always show a dot and Western digits ("1.5 GB"), like the rest of the English UI, whatever the phone language.
 - A size just under the next unit shows in that unit: "1 MB", not "1024 KB" (the same for MB, GB and TB).
 - Rename shows why a name cannot be used, with the texts of Create image, and refuses the name of another image
@@ -135,6 +137,7 @@ The fork's own JVM tests:
 - the reason the Rename dialog shows for a name;
 - Rename on a real `sh`: a plain rename, a case-only change, and another file or a second hard link refused (the
   case-ignoring case runs when java.io.tmpdir is on a casefolded folder);
+- the size check after unpacking, with a zstd file of two frames;
 - sizes just under the next unit, and sizes under another phone language.
 
 Upstream's tests cover the rest.
