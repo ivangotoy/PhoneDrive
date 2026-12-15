@@ -100,6 +100,7 @@ import com.nikakvo.phonedrive.data.Packed
 import com.nikakvo.phonedrive.data.Unpack as Unpacker
 import com.nikakvo.phonedrive.data.UnpackPlan
 import com.nikakvo.phonedrive.data.ZipChoice
+import com.nikakvo.phonedrive.data.ZipEntryRefused
 import com.nikakvo.phonedrive.data.ZipItem
 import com.nikakvo.phonedrive.data.SortBy
 import com.nikakvo.phonedrive.data.Kind
@@ -127,6 +128,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import com.nikakvo.phonedrive.ui.theme.ChoiceExfat
 import com.nikakvo.phonedrive.ui.theme.ChoiceFat32
@@ -533,8 +535,12 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
             var pickOpen by remember(d) { mutableStateOf(false) }
             LaunchedEffect(d, chosen) {
                 plan = null; error = null
-                vm.unpackPlan(d.img, d.packed, chosen).onSuccess { plan = it; zipFiles = it.zipFiles }
-                    .onFailure { error = it.message ?: "Cannot unpack this file." }
+                val r = vm.unpackPlan(d.img, d.packed, chosen)
+                ensureActive()   // another file was chosen meanwhile: this answer is stale
+                r.onSuccess { plan = it; zipFiles = it.zipFiles }.onFailure { e ->
+                    (e as? ZipEntryRefused)?.let { zipFiles = it.files }   // another file can still be chosen
+                    error = e.message ?: "Cannot unpack this file."
+                }
             }
             val p = plan
             val need = p?.let { (it.size ?: d.img.size) + Unpacker.RESERVE }

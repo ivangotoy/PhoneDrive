@@ -154,7 +154,7 @@ The fork's own JVM tests:
 - sizes just under the next unit, and sizes under another phone language;
 - the Expected checksum field: match in any case, mismatch, a pasted line, another type, and text with no checksum.
 - the files of a ZIP the Unpack dialog lists and the one it takes when none is chosen, and through Unpack's plan the
-  chosen file's name, size and refusal text.
+  chosen file's name, size and refusal text, and the list a refused file still brings.
 
 Upstream's tests cover the rest.
 

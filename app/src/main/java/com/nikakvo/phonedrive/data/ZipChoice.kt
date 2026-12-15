@@ -1,5 +1,11 @@
 package com.nikakvo.phonedrive.data
 
+/**
+ * Unpack.plan's refusal of the ZIP file it would take (password, compression method), with the ZIP's files
+ * ([ZipChoice.files]), so the dialog can still offer another one (fork).
+ */
+class ZipEntryRefused(msg: String, val files: List<ZipItem>) : Exception(msg)
+
 /** Which file of a ZIP Unpack takes: the list the Unpack dialog offers and the file it unpacks, pure (fork). */
 internal object ZipChoice {
     private fun isImage(f: ZipItem) = PackedFiles.imageExts.any { f.name.endsWith(it, ignoreCase = true) }

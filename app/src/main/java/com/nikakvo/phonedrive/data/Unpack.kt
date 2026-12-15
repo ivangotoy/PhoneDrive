@@ -111,9 +111,13 @@ object Unpack {
                 val items = zipItems(img).getOrThrow()
                 zipFiles = ZipChoice.files(items)
                 entry = ZipChoice.pick(items, zipEntry) ?: fail("This ZIP file has no files in it.")
-                if (entry.encrypted) fail("${entry.baseName} in this ZIP is password protected. Unpack it on the PC.")
+                if (entry.encrypted)
+                    throw ZipEntryRefused("${entry.baseName} in this ZIP is password protected. Unpack it on the PC.", zipFiles)
                 if (entry.method != 0 && entry.method != 8 && entry.method != 9 && entry.method != 12)
-                    fail("${entry.baseName} uses a compression method PhoneDrive cannot unpack (${entry.method}). Unpack it on the PC.")
+                    throw ZipEntryRefused(
+                        "${entry.baseName} uses a compression method PhoneDrive cannot unpack (${entry.method}). Unpack it on the PC.",
+                        zipFiles,
+                    )
                 entry.size
             }
             Packed.XZ -> xzSize(img)

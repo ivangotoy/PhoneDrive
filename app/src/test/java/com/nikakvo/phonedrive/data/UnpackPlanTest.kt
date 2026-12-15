@@ -72,11 +72,13 @@ class UnpackPlanTest {
         return out.toByteArray()
     }
 
-    /** Sets the general purpose flags and the method of every central directory entry of [zip]. */
-    private fun patchDir(zip: ByteArray, flags: Int? = null, method: Int? = null): ByteArray {
+    /** Sets the general purpose flags and the method of every central directory entry of [zip] (or only [only]). */
+    private fun patchDir(zip: ByteArray, flags: Int? = null, method: Int? = null, only: String? = null): ByteArray {
         val b = zip.copyOf()
         for (i in 0..b.size - 46) {
             if (b[i] != 0x50.toByte() || b[i + 1] != 0x4b.toByte() || b[i + 2] != 1.toByte() || b[i + 3] != 2.toByte()) continue
+            val nameLen = (b[i + 28].toInt() and 0xff) or ((b[i + 29].toInt() and 0xff) shl 8)
+            if (only != null && String(b, i + 46, nameLen, Charsets.UTF_8) != only) continue
             flags?.let { b[i + 8] = it.toByte(); b[i + 9] = (it shr 8).toByte() }
             method?.let { b[i + 10] = it.toByte(); b[i + 11] = (it shr 8).toByte() }
         }
@@ -149,6 +151,17 @@ class UnpackPlanTest {
             "small.img in this ZIP is password protected. Unpack it on the PC.",
             planEntry(patchDir(bytes, flags = 1), "small.img").exceptionOrNull()?.message,
         )
+    }
+
+    /** The file Unpack would take is refused: the refusal still brings the ZIP's files, and another one plans (fork). */
+    @Test fun aRefusedDefaultStillListsTheOtherFiles() {
+        val bytes = patchDir(zip("disk.img" to image, "small.img" to random(10)), flags = 1, only = "disk.img")
+        val e = planEntry(bytes, null).exceptionOrNull()
+        assertEquals("disk.img in this ZIP is password protected. Unpack it on the PC.", e?.message)
+        assertEquals(listOf("disk.img", "small.img"), (e as? ZipEntryRefused)?.files?.map { it.name })
+        assertEquals("small.img", planEntry(bytes, "small.img").getOrThrow().outName)
+        val m = planEntry(patchDir(zip("disk.img" to image, "small.img" to random(10)), method = 14, only = "disk.img"), null)
+        assertEquals(listOf("disk.img", "small.img"), (m.exceptionOrNull() as? ZipEntryRefused)?.files?.map { it.name })
     }
 
     @Test fun zip64() {
