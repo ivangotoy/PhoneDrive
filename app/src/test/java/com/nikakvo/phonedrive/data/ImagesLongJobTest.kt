@@ -106,12 +106,13 @@ class ImagesLongJobTest {
     /** Like Rename: an image or a new folder whose name holds a control character is refused, nothing is made. */
     @Test fun createAndNewFolderRefuseControlCharacters() {
         val refused = "The name cannot contain control characters"
-        for (n in listOf("a\nb.img", "cr\r.img", "tab\there.img", "nul\u0001.img")) {
+        // DEL and the C1 range (here NEL) too, like the dialogs (Char.isISOControl).
+        for (n in listOf("a\nb.img", "cr\r.img", "tab\there.img", "nul\u0001.img", "del\u007f.img", "nel\u0085.img")) {
             val r = runBlocking { Images.create(dir.absolutePath, n, mib) }
             assertEquals(n, refused, r.exceptionOrNull()?.message)
             assertFalse("image \"$n\" was made", File(dir, n).exists())
         }
-        for (n in listOf("new\nfolder", "tab\tfolder")) {
+        for (n in listOf("new\nfolder", "tab\tfolder", "del\u007ffolder")) {
             val r = runBlocking { Images.ensureDir("${dir.absolutePath}/$n") }
             assertEquals(n, refused, r.exceptionOrNull()?.message)
             assertFalse("folder \"$n\" was made", File(dir, n).exists())
