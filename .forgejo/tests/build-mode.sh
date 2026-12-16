@@ -146,7 +146,12 @@ signed_by_test_key() {
 
 FAIL=0
 ok() { echo "PASS $1"; }
-bad() { echo "FAIL $1"; sed 's/^/    /' "$W/$2.log" | tail -n 15; FAIL=1; }
+# bad <check> <log>...: the logs of every sub-run of the check that ran (a sub-run after a failed one has none)
+bad() {
+    local l; echo "FAIL $1"; shift
+    for l in "$@"; do [ -e "$W/$l.log" ] && { echo "  $l.log:"; sed 's/^/    /' "$W/$l.log" | tail -n 15; }; done
+    FAIL=1
+}
 
 # 1. the plain case signs and leaves the APK in $OUT
 make_repo plain none
@@ -261,7 +266,7 @@ if run_build relmerge "$SDK"; then
         && ! run_release relnotup "$base" && refused_before_forge relnotup "is not on upstream main" \
         && ! run_release relnotpin "$base" && refused_before_forge relnotpin "is not the reviewed sha"
     then ok "release: bad source sha, upstream sha off upstream main or not the pin refused before the forge"
-    else bad "release: bad source sha, upstream sha off upstream main or not the pin refused before the forge" relnotup-release; fi
+    else bad "release: bad source sha, upstream sha off upstream main or not the pin refused before the forge" relsrc-release relnotup-release relnotpin-release; fi
     # 16. a merge bundle whose tip is not the built sha, a merge with its parents swapped, and a merge with the
     #     right parents but another tree
     printf '%s\n%s\n' "$new" "$new" > "$W/reltip/src/.ci-out/src"
@@ -279,7 +284,7 @@ if run_build relmerge "$SDK"; then
         && ! run_release relpar "$base" && refused_before_forge relpar "merge parents differ" \
         && ! run_release reltree "$base" && refused_before_forge reltree "merge tree differs"
     then ok "release: merge bundle with another tip, parents or tree refused before the forge"
-    else bad "release: merge bundle with another tip, parents or tree refused before the forge" reltree-release; fi
+    else bad "release: merge bundle with another tip, parents or tree refused before the forge" reltip-release relpar-release reltree-release; fi
 
     # release mode against forge-stub.py: the merge is pushed and the release published only after the asset reads
     # back intact; a failure before publishing deletes the draft; an existing tag stops it before any release is made
@@ -345,12 +350,13 @@ EOF2
         && grep -q "^FAIL: .*/apksigner.jar is not the apksigner.jar pinned in apk-ci.sh$" "$W/check-jar.log" \
         && ! grep -q "checked$" "$W"/check-{bodysha,version,url,certline,cert,tag,entry,assets,tagname,jar}.log
     then ok "check-release: other sha256, version, asset host, certificate, signer, tag commit, entry, asset count, tag name or apksigner.jar fails"
-    else bad "check-release: other sha256, version, asset host, certificate, signer, tag commit, entry, asset count, tag name or apksigner.jar fails" check-cert; fi
+    else bad "check-release: other sha256, version, asset host, certificate, signer, tag commit, entry, asset count, tag name or apksigner.jar fails" \
+        check-bodysha check-version check-url check-certline check-cert check-tag check-entry check-assets check-tagname check-jar; fi
     # 20. the asset reads back with other bytes, or its download URL is on another host
     if ! run_release relsha "$base" "$forge" && draft_deleted relsha "downloaded asset sha256 differs" \
         && ! run_release relurl "$base" "$forge" && draft_deleted relurl "asset download URL is not on"
     then ok "release: asset with other bytes or on another host: draft deleted, nothing pushed or published"
-    else bad "release: asset with other bytes or on another host: draft deleted, nothing pushed or published" relsha-release; fi
+    else bad "release: asset with other bytes or on another host: draft deleted, nothing pushed or published" relsha-release relurl-release; fi
     # 21. origin refuses the push of the merge
     git clone -q --bare "$W/relpush/src" "$W/relpush/origin.git"
     printf '#!/bin/sh\necho refused by the test hook >&2\nexit 1\n' > "$W/relpush/origin.git/hooks/pre-receive"
@@ -363,7 +369,7 @@ EOF2
         && ! grep -q '^POST' "$W/forge/relrel.log" \
         && ! run_release reltag "$base" "$forge" && grep -q "tag v1.0-ci1 exists" "$W/reltag-release.log" \
         && ! grep -q '^POST' "$W/forge/reltag.log"; then ok "release: existing release or tag: no release made"
-    else bad "release: existing release or tag: no release made" relrel-release; fi
+    else bad "release: existing release or tag: no release made" relrel-release reltag-release; fi
     # 23. the published tag points at another commit: fails, and the published release is left for a person
     if ! run_release relpub "$base" "$forge" && grep -q "published tag v1.0-ci1 points at f\{40\}, expected $merge" "$W/relpub-release.log" \
         && ! grep -q '^DELETE' "$W/forge/relpub.log"; then ok "release: published tag on another commit fails"
