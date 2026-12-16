@@ -11,6 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
@@ -156,6 +158,61 @@ class UnpackSinkTest {
         val (problem, written) = unpack(twice, p)
         assertNull(problem)
         assertTrue(first.contentEquals(written))
+    }
+
+    /**
+     * A ZIP of one STORED entry made by hand: the name bytes [raw] as they are (ZipOutputStream always flags a
+     * non-ASCII name UTF-8), general purpose [flags], [extra] in both headers, [needed] = "version needed" (high byte:
+     * the host system, 0 = MS-DOS).
+     */
+    private fun rawZip(raw: ByteArray, d: ByteArray, flags: Int = 0, extra: ByteArray = ByteArray(0), needed: Int = 20): ByteArray {
+        val b = ByteBuffer.allocate(30 + 46 + 22 + 2 * (raw.size + extra.size) + d.size).order(ByteOrder.LITTLE_ENDIAN)
+        val c = crc(d).toInt()
+        b.putInt(0x04034b50).putShort(needed.toShort()).putShort(flags.toShort()).putShort(0).putInt(0).putInt(c)
+            .putInt(d.size).putInt(d.size).putShort(raw.size.toShort()).putShort(extra.size.toShort()).put(raw).put(extra).put(d)
+        val cd = b.position()
+        b.putInt(0x02014b50).putShort(20).putShort(needed.toShort()).putShort(flags.toShort()).putShort(0).putInt(0).putInt(c)
+            .putInt(d.size).putInt(d.size).putShort(raw.size.toShort()).putShort(extra.size.toShort())
+            .putShort(0).putShort(0).putShort(0).putInt(0).putInt(0).put(raw).put(extra)
+        b.putInt(0x06054b50).putShort(0).putShort(0).putShort(1).putShort(1).putInt(b.position() - cd).putInt(cd).putShort(0)
+        return b.array()
+    }
+
+    /** An Info-ZIP Unicode Path extra field (0x7075): [name] in UTF-8 for the raw name whose CRC-32 is [crc]. */
+    private fun unicodePath(name: String, crc: Long): ByteArray {
+        val u = name.toByteArray(Charsets.UTF_8)
+        return ByteBuffer.allocate(9 + u.size).order(ByteOrder.LITTLE_ENDIAN)
+            .putShort(0x7075).putShort((5 + u.size).toShort()).put(1).putInt(crc.toInt()).put(u).array()
+    }
+
+    /**
+     * Names not flagged UTF-8 (audit 7): macOS writes UTF-8 bytes without the flag, old Windows tools an OEM code page
+     * (here CP866) with an Info-ZIP Unicode Path field, old PowerShell a '\' between folders. The plan must name the
+     * entry the way the run's stream does, or the run does not find it.
+     */
+    @Test fun theRunFindsTheNameThePlanShows() {
+        val d = data(highBit = true)
+        val utf = "Образ.img".toByteArray(Charsets.UTF_8)
+        val oem = byteArrayOf(0x8E.toByte(), 0xA1.toByte(), 0xE0.toByte(), 0xA0.toByte(), 0xA7.toByte()) + ".img".toByteArray()
+        val dos = "win\\disk.img".toByteArray()
+        val cases = listOf(
+            Triple("UTF-8 bytes, flag clear", rawZip(utf, d), "Образ.img"),
+            Triple("CP866 bytes with a Unicode Path field", rawZip(oem, d, extra = unicodePath("Образ.img", crc(oem))), "Образ.img"),
+            Triple("a Unicode Path field for other bytes counts not", rawZip(oem, d, extra = unicodePath("Образ.img", 1)), "??\u0827.img"),
+            Triple("flag set: the Unicode Path field counts not", rawZip(utf, d, 0x800, unicodePath("Other.img", crc(utf))), "Образ.img"),
+            Triple("MS-DOS '\\' between folders", rawZip(dos, d), "win/disk.img"),
+            Triple("Unix: '\\' is part of the name", rawZip(dos, d, needed = 0x0314), "win\\disk.img"),
+            Triple("MS-DOS name with a '/': '\\' stays", rawZip("a/win\\disk.img".toByteArray(), d), "a/win\\disk.img"),
+        )
+        for ((what, z, name) in cases) {
+            val p = plan(z)
+            assertEquals(what, name, p.zipEntry?.name)
+            val (problem, written) = unpack(z, p)
+            assertNull(what, problem)
+            assertTrue(what, d.contentEquals(written))
+        }
+        assertEquals("Образ.img", plan(rawZip(utf, d)).outName)
+        assertEquals("disk.img", plan(rawZip(dos, d)).outName)
     }
 
     @Test fun otherFormatsCountNothing() {

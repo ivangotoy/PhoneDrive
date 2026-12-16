@@ -137,6 +137,11 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   a damaged file ("The unpacked image does not match the ZIP's CRC-32 checksum"), keeping nothing. Before, a damaged
   file of the right length became an image without an error: the ZIP reader computes the CRC-32 but never compares
   it. gzip, xz, bzip2 and zstd already check their data while unpacking.
+- Unpack of a ZIP whose file names are not marked UTF-8 finds the file it shows. This covers ZIPs from macOS
+  Archive Utility (UTF-8 names without the mark), ZIPs from old Windows tools with an Info-ZIP Unicode Path field,
+  and ZIPs from old PowerShell (a `\` between folders). Before, the dialog showed a garbled name and unpacking
+  failed with "<name> was not found in the ZIP": the dialog read names one way and unpacking another. A name in an
+  old code page with no Unicode Path field shows `?` for the characters that are not UTF-8.
 
 The fork's own JVM tests:
 
@@ -164,7 +169,10 @@ The fork's own JVM tests:
   list a refused file still brings;
 - the CRC-32 check of a file unpacked from a ZIP, with ZIPs streamed as Unpack reads them: an intact file passes
   (also with a CRC-32 above 0x7FFFFFFF), a damaged stored or deflated file of the right length is refused, a chosen
-  file and a name the ZIP lists twice use that file's own CRC-32, and the CRC-32 read from both test ZIPs.
+  file and a name the ZIP lists twice use that file's own CRC-32, and the CRC-32 read from both test ZIPs;
+- the names of ZIP files not marked UTF-8, through Unpack's plan and streamed as Unpack reads them: UTF-8 bytes, a
+  code page with a Unicode Path field (and one whose checksum does not fit), a marked name with such a field, and a
+  `\` between folders on MS-DOS and Unix.
 
 Upstream's tests cover the rest.
 

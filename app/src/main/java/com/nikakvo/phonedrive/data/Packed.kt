@@ -113,8 +113,8 @@ object PackedFiles {
             val extraLen = dir.le(p + 30, 2).toInt()
             val commentLen = dir.le(p + 32, 2).toInt()
             if (p + 46 + nameLen + extraLen > dir.size) break
-            val utf8 = flags and 0x800L != 0L
-            val name = String(dir, p + 46, nameLen, if (utf8) Charsets.UTF_8 else Charsets.ISO_8859_1)
+            val name = ZipName.of(dir.copyOfRange(p + 46, p + 46 + nameLen), flags, dir.le(p + 6, 2),
+                dir.copyOfRange(p + 46 + nameLen, p + 46 + nameLen + extraLen))
             // ZIP64 extra field: the 8-byte sizes, only for the fields set to 0xFFFFFFFF (uncompressed first).
             var e = p + 46 + nameLen
             val end = e + extraLen
