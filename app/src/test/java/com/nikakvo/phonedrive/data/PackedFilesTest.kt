@@ -70,6 +70,10 @@ class PackedFilesTest {
             assertTrue(res, disk.packedSize in 1..299_999)
             assertEquals(res, 8, disk.method)
             assertEquals(res, disk, PackedFiles.chooseEntry(items))
+            // the CRC-32 of the file's own bytes (fork)
+            val z = java.util.zip.ZipInputStream(bytes.inputStream())
+            while (z.nextEntry?.name != "dir/disk.img") Unit
+            assertEquals(res, java.util.zip.CRC32().also { it.update(z.readBytes()) }.value, disk.crc)
         }
     }
 }

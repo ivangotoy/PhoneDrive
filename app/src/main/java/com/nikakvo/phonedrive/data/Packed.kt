@@ -9,8 +9,8 @@ enum class Packed(val label: String, val exts: List<String>) {
     ZIP("ZIP", listOf(".zip")),
 }
 
-/** One file in a ZIP archive, from its central directory. */
-data class ZipItem(val name: String, val size: Long, val packedSize: Long, val method: Int, val encrypted: Boolean) {
+/** One file in a ZIP archive, from its central directory. [crc]: its CRC-32, -1 = not read (never matches: fork). */
+data class ZipItem(val name: String, val size: Long, val packedSize: Long, val method: Int, val encrypted: Boolean, val crc: Long = -1L) {
     val baseName get() = name.substringAfterLast('/')
 }
 
@@ -128,7 +128,7 @@ object PackedFiles {
                 }
                 e += 4 + len
             }
-            out += ZipItem(name, size, packed, method, flags and 1L != 0L)
+            out += ZipItem(name, size, packed, method, flags and 1L != 0L, dir.le(p + 16, 4))
             p += 46 + nameLen + extraLen + commentLen
         }
         return out

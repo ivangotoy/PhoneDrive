@@ -264,7 +264,8 @@ private val sections = listOf(
                 "for most zstd files at least the size of their first part (a zstd file can hold more); PhoneDrive " +
                 "checks the free space first and always keeps 256 MB free. The image is written " +
                 "under a hidden name and appears only when it is complete, so Cancel or a full phone leave nothing " +
-                "behind. Tick \"Delete ... after unpacking\" to remove the packed file when it is done.",
+                "behind. A file whose data does not match its checksum in the archive (CRC-32 in a ZIP) is refused as " +
+                "damaged. Tick \"Delete ... after unpacking\" to remove the packed file when it is done.",
             "Rename" to "Changes the file name. When a name cannot be used, the reason shows under the field.",
             "Resize (grow)" to "Makes the image bigger. Keep the files: the partition and its files stay as they " +
                 "are and the new space is left empty after it - formatting the drive on the PC does not use it. Windows " +

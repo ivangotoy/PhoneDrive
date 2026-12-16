@@ -176,6 +176,7 @@ object Unpack {
                 }
             }
             val out = writer.outputStream
+            val sink = UnpackSink(out, plan)
             val buf = ByteArray(MB.toInt())
             var last = 0L
             data.use { input ->
@@ -183,7 +184,7 @@ object Unpack {
                     if (cancelled) fail("Cancelled. Nothing was kept.")
                     val n = input.read(buf)
                     if (n < 0) break
-                    try { out.write(buf, 0, n) } catch (e: IOException) {
+                    try { sink.write(buf, n) } catch (e: IOException) {
                         fail(noSpaceOr(dir, "Writing the image failed."))
                     }
                     written += n
@@ -194,6 +195,7 @@ object Unpack {
             if (writer.waitFor() != 0) fail(noSpaceOr(dir, "Writing the image failed."))
             // zstd of several frames unpacks to more than its first header says (fork).
             UnpackSize.problem(plan.packed, plan.size, written)?.let { fail(it) }
+            sink.problem()?.let { fail(it) }   // ZIP: CRC-32 of the bytes written vs the entry's (fork)
             onProgress(img.size, img.size, written)
             val fix = RootShell.run(UnpackScript.finish(tmp, target, dir, plan.outName))
             if (!fix.ok) fail(fix.errorText.ifEmpty { "Could not rename the unpacked image." })

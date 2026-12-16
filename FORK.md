@@ -133,6 +133,10 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   first) and unpacks the one you choose, with its name, size and space check. With no choice it takes the same file
   as before (the largest image). Before, only that file could be unpacked on the phone. A name the ZIP lists twice
   counts once, as its first entry, the one unpacking finds.
+- Unpack of a ZIP checks the CRC-32 of the file it wrote against the one in the ZIP's central directory and refuses
+  a damaged file ("The unpacked image does not match the ZIP's CRC-32 checksum"), keeping nothing. Before, a damaged
+  file of the right length became an image without an error: the ZIP reader computes the CRC-32 but never compares
+  it. gzip, xz, bzip2 and zstd already check their data while unpacking.
 
 The fork's own JVM tests:
 
@@ -157,7 +161,10 @@ The fork's own JVM tests:
 - the Expected checksum field: match in any case, mismatch, a pasted line, another type, and text with no checksum;
 - the files of a ZIP the Unpack dialog lists and the one it takes when none is chosen (a name the ZIP lists twice
   counts once, as its first entry), and through Unpack's plan the chosen file's name, size and refusal text, and the
-  list a refused file still brings.
+  list a refused file still brings;
+- the CRC-32 check of a file unpacked from a ZIP, with ZIPs streamed as Unpack reads them: an intact file passes
+  (also with a CRC-32 above 0x7FFFFFFF), a damaged stored or deflated file of the right length is refused, a chosen
+  file and a name the ZIP lists twice use that file's own CRC-32, and the CRC-32 read from both test ZIPs.
 
 Upstream's tests cover the rest.
 
