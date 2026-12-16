@@ -143,7 +143,7 @@ class UnpackSinkTest {
         assertNull(unpack(damage(z, big), plan(damage(z, big), "drivers.img")).first)
     }
 
-    /** A name listed twice: the plan and the run both take the first entry (audit 6), so its CRC-32 is the one used. */
+    /** A name listed twice: the plan and the run both take the first entry, so its CRC-32 is the one used. */
     @Test fun aNameListedTwiceUsesTheFirstEntrysCrc() {
         val first = data(highBit = true)
         val later = data(highBit = false)
@@ -186,7 +186,7 @@ class UnpackSinkTest {
     }
 
     /**
-     * Names not flagged UTF-8 (audit 7): macOS writes UTF-8 bytes without the flag, old Windows tools an OEM code page
+     * Names not flagged UTF-8: macOS writes UTF-8 bytes without the flag, old Windows tools an OEM code page
      * (here CP866) with an Info-ZIP Unicode Path field, old PowerShell a '\' between folders. The plan must name the
      * entry the way the run's stream does, or the run does not find it.
      */
