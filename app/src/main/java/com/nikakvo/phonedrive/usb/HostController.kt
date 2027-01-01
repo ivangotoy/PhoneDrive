@@ -51,8 +51,9 @@ object HostController {
     /** Ejects drive [lun], or every drive when null. The USB mode goes back when no drive is left. */
     suspend fun eject(lun: Int? = null): Result<Unit> = lock.withLock {
         val prefs = PhoneDriveApp.prefs
-        // The last drive goes: the USB mode changes and the keyboard goes with it.
-        if (lun == null || Gadget.readState().drives.none { it.index != lun }) BootKey.halt()
+        // Also for one drive of two (fork): freeing a drive the PC holds can re-connect the port, and a waiting boot key
+        // would take that for a restart of the PC.
+        BootKey.halt()
         UsbMonitor.expectReconnect()
         val res = Gadget.eject(prefs.prevUsbConfig(), lun, prefs.speed0())
         res.onSuccess { left -> if (left) { prefs.setPrevUsbConfig(null); prefs.setSpeed0(null) } }

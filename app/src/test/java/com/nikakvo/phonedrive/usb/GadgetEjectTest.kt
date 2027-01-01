@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * [Gadget.eject] of every drive on canned root shell output (fork). A drive the PC still holds makes its clear script
@@ -86,6 +87,17 @@ class GadgetEjectTest {
         shell(heldLun = 0)
         assertTrue(runBlocking { Gadget.eject("mtp,adb") }.isFailure)
         assertTrue("a refused eject", scripts.none { rm in it })
+    }
+
+    /**
+     * A drive the PC holds is freed by taking the phone off the port for a moment. A waiting Boot key takes that for a
+     * restart and types into the running PC, so every eject stops it first, not only that of the last drive.
+     * HostController needs Android (Prefs), so this reads its source.
+     */
+    @Test fun everyEjectStopsAWaitingBootKeyFirst() {
+        val src = File("src/main/java/com/nikakvo/phonedrive/usb/HostController.kt").readText()
+        val before = src.substringAfter("suspend fun eject(").substringBefore("Gadget.eject(")
+        assertTrue(before.lines().any { it.trim() == "BootKey.halt()" })
     }
 
     @Test fun oneDriveOfTwoKeepsTheUsbMode() {

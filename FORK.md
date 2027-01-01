@@ -101,6 +101,7 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   starts, and Cancel with no job running stops nothing.
 - Ejecting every drive empties each drive on its own: a drive the PC still holds no longer keeps the other drive
   loaded. The USB mode goes back, and the Boot key keyboard is taken away, only when every drive is empty.
+  Any eject stops a waiting Boot key, also that of one drive of two: it could press its key into the running PC.
 - When the kernel refuses an image and putting the USB mode back fails too, the app keeps the old USB mode, so the
   next Eject can still put it back.
 - Calculate checksum and Verify show a progress bar and the amount checked instead of only a spinner. Root reads how
