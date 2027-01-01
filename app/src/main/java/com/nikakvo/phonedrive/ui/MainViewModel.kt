@@ -141,7 +141,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val s = Gadget.readState()
             if (s.loaded) HostController.ensureService(getApplication())
             // A boot key from before may still be waiting for the PC.
-            if (s.keyboard) BootKey.adopt()
+            if (s.keyboard) {
+                BootKey.adopt()
+                // The PC ejected the last image while the app was away (fork): no service runs that would stop the key.
+                if (s.luns.isNotEmpty() && !s.loaded) BootKey.ejected()
+            }
         }
     }
 

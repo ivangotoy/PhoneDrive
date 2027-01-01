@@ -104,8 +104,10 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   Any eject in PhoneDrive stops a waiting Boot key, also that of one drive of two: it could press its key into the
   running PC.
 - When the PC ejects the last image, a waiting Boot key stops too, instead of pressing its key at the next start or in
-  the next PC. While another drive still holds an image it goes on waiting. A USB state that could not be read no longer
-  ends the notification, so an eject on the PC after it is still noticed.
+  the next PC. While another drive still holds an image it goes on waiting. When Android ended the app before that
+  eject, the key stops as soon as PhoneDrive is opened again; if it is not opened, the key goes on waiting, for the 30
+  minutes it waits at most, and is still pressed when a PC starts in that time. A USB state that could not be read no
+  longer ends the notification, so an eject on the PC after it is still noticed.
 - A Boot key or key pad key is always let go, also when Android emptied the cache folder or a file there is damaged, and
   Boot key starts again after the cache was emptied while it waited.
 - When the kernel refuses an image and putting the USB mode back fails too, the app keeps the old USB mode, so the
@@ -175,6 +177,8 @@ The fork's own JVM tests:
   mode changes, and every eject stops a waiting Boot key first (read from the source);
 - a pressed key is let go without the release's file, with an empty or cut-off one, and while the PC does not read; the
   script's log stays the app's own file;
+- a Boot key from before the app was ended is taken up again, and stopped when no drive holds an image any more (read
+  from the source);
 - folder names such as `-n` or with a backslash in the folder picker;
 - the output name of a file inside a ZIP whose name starts with a dot, through Unpack's plan;
 - the reason the Rename dialog shows for a name;
