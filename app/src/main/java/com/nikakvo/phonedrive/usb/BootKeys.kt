@@ -125,7 +125,7 @@ object KeyScripts {
     /** What the running script has reported, line by line, for the app when it was restarted meanwhile. */
     const val LOG_FILE = "phonedrive-key.log"
     const val DESC_FILE = "key-desc.bin"
-    /** All keys released. Not "key-up": that is the arrow key. */
+    /** Where the release was kept up to now. Nothing reads it any more (fork); the tests damage it to show that. */
     const val UP_FILE = "key-release.bin"
     /** Content of [RUN_FILE] that ends everything at once, without waiting for the PC to take a release. */
     const val OFF = "off"
@@ -206,17 +206,18 @@ $WAIT_BOUND
 fi
 """.trim()
 
-    /** Helpers for writing keys: st = USB state, rep = one report (max 0.25 s), up = release until it is accepted. */
+    /** Helpers for writing keys: st = USB state, rep = one report from a file (max 0.25 s), up = release until it is accepted. */
     private fun writer(dir: String, node: String, stateFile: String) = """
 R=${q(dir)}; N=${q(node)}; S=${q(stateFile)}
 st() { s=; { read -r s < "${'$'}S"; } 2>/dev/null; }
 run() { c=; { read -r c < "${'$'}R/$RUN_FILE"; } 2>/dev/null; }
+# A release is 8 zero bytes from /dev/zero (fork): a file in the cache folder can be gone or empty just then.
 # -c: without the check dd would make a plain file when the keyboard is already gone.
-rep() { [ -c "${'$'}N" ] && timeout 0.25 dd if="${'$'}R/${'$'}1" of="${'$'}N" bs=8 count=1 2>/dev/null; }
+rep() { [ -c "${'$'}N" ] && timeout 0.25 dd if="${'$'}1" of="${'$'}N" bs=8 count=1 2>/dev/null; }
 up() {
   k=0
   while [ ${'$'}k -lt 300 ]; do
-    rep $UP_FILE && return 0
+    rep /dev/zero && return 0
     run; [ "${'$'}c" = $OFF ] && return 1
     st; [ "${'$'}s" = configured ] || return 1
     sleep 0.1; k=${'$'}((k + 1))
@@ -228,7 +229,7 @@ up() {
     /** One key from the key pad: down and up. Prints ok, refused (the PC does not read the keyboard) or nopc. */
     fun press(key: Key, dir: String, node: String, stateFile: String): String = writer(dir, node, stateFile) + "\n" + """
 st; [ "${'$'}s" = configured ] || { echo nopc; exit 0; }
-if rep ${key.file}; then x=ok; else x=refused; fi
+if rep "${'$'}R/${key.file}"; then x=ok; else x=refused; fi
 up || x=refused
 echo ${'$'}x
 """.trim()
@@ -298,7 +299,7 @@ while :; do
   since ${'$'}tp; [ ${'$'}D -ge $HOTPLUG ] && break
 done
 """.trim()).append('\n')
-        append("rep $UP_FILE\n")
+        append("rep /dev/zero\n")
         plan.steps.forEachIndexed { i, step ->
             append("""
 say phase=send:$i
@@ -308,7 +309,7 @@ while :; do
   run; [ "${'$'}c" = "${'$'}ID" ] || { up; say end=stopped; exit 0; }
   st
   if [ "${'$'}s" = configured ]; then
-    rep ${step.key.file}
+    rep "${'$'}R/${step.key.file}"
     ${if (step.hold) ":" else "up"}
   fi
   sleep 0.25

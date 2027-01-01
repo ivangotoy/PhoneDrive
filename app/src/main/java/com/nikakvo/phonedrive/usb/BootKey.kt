@@ -56,10 +56,8 @@ object BootKey {
     /** The descriptor and one 8-byte report per key, as files root copies into the kernel. */
     private fun writeFiles() {
         // Android may empty the cache folder at any time, so look every time.
-        if (File(dir, KeyScripts.DESC_FILE).exists() && File(dir, KeyScripts.UP_FILE).exists() &&
-            Key.entries.all { File(dir, it.file).exists() }) return
+        if (File(dir, KeyScripts.DESC_FILE).exists() && Key.entries.all { File(dir, it.file).exists() }) return
         File(dir, KeyScripts.DESC_FILE).writeBytes(KeyScripts.DESCRIPTOR)
-        File(dir, KeyScripts.UP_FILE).writeBytes(ByteArray(8))
         Key.entries.forEach { File(dir, it.file).writeBytes(it.report()) }
     }
 
@@ -89,11 +87,14 @@ object BootKey {
         // Asked before anything changes: adding the keyboard re-connects the port.
         val noPc = UsbMonitor.noPc()
         _session.value = KeySession(KeyPhase.ADDING, target, plan)
-        val board = add().getOrElse { _session.value = KeySession(); return@exclusive Result.failure(it) }
         val id = "${System.currentTimeMillis()}-${++runNo}"
-        // Made by the app, so it can read what root adds. The first line tells a restarted app what runs.
-        logFile.writeText(KeyLog.head(id, target, brandOf(target, plan)) + "\n")
+        // Before the keyboard is added (fork): a stop that comes meanwhile stays in the file and ends the script at once.
         runFile.writeText("$id\n")
+        val board = add().getOrElse { _session.value = KeySession(); return@exclusive Result.failure(it) }
+        // Made by the app, so it can read what root adds. The first line tells a restarted app what runs. Root may have
+        // made it anew after the cache was emptied: the app cannot write that one, but delete it (fork).
+        logFile.delete()
+        logFile.writeText(KeyLog.head(id, target, brandOf(target, plan)) + "\n")
         current = id
         val script = KeyScripts.runner(plan, id, dir.absolutePath, board.node, board.state, now, board.wasUp, noPc && !board.wasUp)
         runner = PhoneDriveApp.appScope.launch {
@@ -179,6 +180,14 @@ object BootKey {
         endRunner(KeyScripts.OFF, 3_000)
         // A key pad press that is being written ends within a moment too.
         withTimeoutOrNull(1_000) { padLock.withLock { } }
+    }
+
+    /**
+     * The PC ejected the last image (fork): ends the script like [stop], but waits for nothing. What the script reports
+     * ends the session. An "off" stays: whoever wrote it does not want the release repeated.
+     */
+    fun ejected() {
+        runCatching { if (runFile.readText().trim() != KeyScripts.OFF) runFile.writeText("stopped\n") }
     }
 
     private suspend fun endRunner(word: String, waitMs: Long) {

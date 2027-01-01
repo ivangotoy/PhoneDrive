@@ -114,10 +114,12 @@ class HostService : LifecycleService() {
                 // Another app or the user switched the USB mode while the keyboard was there: the phone's USB
                 // service cannot sort that out until the keyboard is gone.
                 if (s.keyboard && s.usbConfig.isNotEmpty() && !s.usbConfig.contains("mass_storage")) BootKey.remove()
-            } else {
+            } else if (s.luns.isNotEmpty()) {     // no drives at all = could not be read, not an eject (fork)
                 // Give a fresh host a moment to show up before deciding there is nothing to watch.
                 emptyCount++
                 if (seenLoaded || emptyCount >= 5) {
+                    // First and without waiting (fork): an image hosted right now needs this service again.
+                    BootKey.ejected()
                     updateWakeLock(null)
                     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                     stopSelf()

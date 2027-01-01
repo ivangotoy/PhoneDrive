@@ -101,7 +101,13 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   starts, and Cancel with no job running stops nothing.
 - Ejecting every drive empties each drive on its own: a drive the PC still holds no longer keeps the other drive
   loaded. The USB mode goes back, and the Boot key keyboard is taken away, only when every drive is empty.
-  Any eject stops a waiting Boot key, also that of one drive of two: it could press its key into the running PC.
+  Any eject in PhoneDrive stops a waiting Boot key, also that of one drive of two: it could press its key into the
+  running PC.
+- When the PC ejects the last image, a waiting Boot key stops too, instead of pressing its key at the next start or in
+  the next PC. While another drive still holds an image it goes on waiting. A USB state that could not be read no longer
+  ends the notification, so an eject on the PC after it is still noticed.
+- A Boot key or key pad key is always let go, also when Android emptied the cache folder or a file there is damaged, and
+  Boot key starts again after the cache was emptied while it waited.
 - When the kernel refuses an image and putting the USB mode back fails too, the app keeps the old USB mode, so the
   next Eject can still put it back.
 - Calculate checksum and Verify show a progress bar and the amount checked instead of only a spinner. Root reads how
@@ -160,6 +166,8 @@ The fork's own JVM tests:
   PhoneDrive host a file;
 - ejecting every drive while the PC holds one; the Boot key keyboard goes only with the last drive and before the USB
   mode changes, and every eject stops a waiting Boot key first (read from the source);
+- a pressed key is let go without the release's file, with an empty or cut-off one, and while the PC does not read; the
+  script's log stays the app's own file;
 - folder names such as `-n` or with a backslash in the folder picker;
 - the output name of a file inside a ZIP whose name starts with a dot, through Unpack's plan;
 - the reason the Rename dialog shows for a name;
