@@ -185,6 +185,9 @@ The fork's own JVM tests:
   a ZIP;
 - sizes just under the next unit, and sizes under another phone language;
 - the Expected checksum field: match in any case, mismatch, a pasted line, another type, and text with no checksum;
+- Verify with several checksum lists: one that disagrees, lists that agree, a failed calculation, and each type calculated
+  once;
+- a "Host <image>" intent whose extras cannot be read;
 - the files of a ZIP the Unpack dialog lists and the one it takes when none is chosen (a name the ZIP lists twice
   counts once, as its first entry), and through Unpack's plan the chosen file's name, size and refusal text, and the
   list a refused file still brings;
