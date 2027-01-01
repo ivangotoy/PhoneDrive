@@ -158,7 +158,8 @@ The fork's own JVM tests:
 - how far a running checksum is, read from a process that holds the image open;
 - the token and path check of a "Host <image>" home screen shortcut, the one request another app can send to make
   PhoneDrive host a file;
-- ejecting every drive while the PC holds one;
+- ejecting every drive while the PC holds one; the Boot key keyboard goes only with the last drive and before the USB
+  mode changes, and every eject stops a waiting Boot key first (read from the source);
 - folder names such as `-n` or with a backslash in the folder picker;
 - the output name of a file inside a ZIP whose name starts with a dot, through Unpack's plan;
 - the reason the Rename dialog shows for a name;
@@ -178,7 +179,8 @@ The fork's own JVM tests:
 - the names of ZIP files not marked UTF-8, through Unpack's plan and streamed as Unpack reads them: UTF-8 bytes, a
   code page with a Unicode Path field (and one whose checksum does not fit), a marked name with such a field, and a
   `\` between folders on MS-DOS and Unix;
-- with the cable out: no wake lock and rare readings of the USB state, and neither with the cable in.
+- with the cable out: no wake lock and rare readings of the USB state, and neither with the cable in; a waiting Boot
+  key keeps the wake lock in both cases.
 
 Upstream's tests cover the rest.
 
