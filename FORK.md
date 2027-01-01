@@ -142,6 +142,9 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   and ZIPs from old PowerShell (a `\` between folders). Before, the dialog showed a garbled name and unpacking
   failed with "<name> was not found in the ZIP": the dialog read names one way and unpacking another. A name in an
   old code page with no Unicode Path field shows `?` for the characters that are not UTF-8.
+- With the cable out an image that stays hosted no longer drains the battery: "Keep awake" keeps the phone awake only
+  while the cable is in, and the USB state is read every 30 s instead of every 3 s (every second while the app is
+  open, as before). Plugging in is noticed at once, through Android's own USB and power messages.
 
 The fork's own JVM tests:
 
@@ -172,7 +175,8 @@ The fork's own JVM tests:
   file and a name the ZIP lists twice use that file's own CRC-32, and the CRC-32 read from both test ZIPs;
 - the names of ZIP files not marked UTF-8, through Unpack's plan and streamed as Unpack reads them: UTF-8 bytes, a
   code page with a Unicode Path field (and one whose checksum does not fit), a marked name with such a field, and a
-  `\` between folders on MS-DOS and Unix.
+  `\` between folders on MS-DOS and Unix;
+- with the cable out: no wake lock and rare readings of the USB state, and neither with the cable in.
 
 Upstream's tests cover the rest.
 

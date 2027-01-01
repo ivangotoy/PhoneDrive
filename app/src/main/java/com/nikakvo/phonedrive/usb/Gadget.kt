@@ -86,6 +86,8 @@ data class UsbState(
      * Only the state counts - dwc3 keeps an old current_speed after a soft disconnect.
      */
     val dataLink get() = udcState in LINK_STATES
+    /** An image is loaded and the cable is in: the phone has to stay awake for the PC. */
+    val cabled get() = loaded && link != Link.NO_CABLE
     val pcReady get() = udcState == "configured"
     /** USB power, controller bound, no data link (raw, before [UsbMonitor] waits to see that it lasts). */
     val powerNoData get() = udc.isNotEmpty() && !dataLink && power == "1"

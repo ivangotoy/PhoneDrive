@@ -11,10 +11,17 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
+/** Time to the next reading. With the cable out HostService calls [UsbMonitor.refresh] when it is plugged in. */
+internal fun pollMs(onScreen: Boolean, s: UsbState?) = when {
+    onScreen -> 1000L
+    s?.link == Link.NO_CABLE -> 30000L
+    else -> 3000L
+}
+
 /**
  * Live USB state: polled while anybody (screen, notification service, tile) is watching, and right away after
  * every host/eject via [refresh]. Once a second while the app is on screen, every 3 s otherwise (only the
- * notification is watching) to save battery.
+ * notification is watching), every 30 s with the cable out, to save battery.
  */
 object UsbMonitor {
     private val kick = Channel<Unit>(Channel.CONFLATED)
@@ -23,8 +30,9 @@ object UsbMonitor {
 
     val state: StateFlow<UsbState?> = flow {
         while (true) {
-            emit(runCatching { Gadget.readState() }.getOrNull()?.let { tracker.settle(it, SystemClock.elapsedRealtime()) })
-            withTimeoutOrNull(if (screens.get() > 0) 1000L else 3000L) { kick.receive() }
+            val s = runCatching { Gadget.readState() }.getOrNull()?.let { tracker.settle(it, SystemClock.elapsedRealtime()) }
+            emit(s)
+            withTimeoutOrNull(pollMs(screens.get() > 0, s)) { kick.receive() }
         }
     }.distinctUntilChanged()
         .stateIn(PhoneDriveApp.appScope, SharingStarted.WhileSubscribed(3000), null)

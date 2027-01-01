@@ -64,7 +64,7 @@ fun SettingsScreen(vm: MainViewModel, go: (Screen) -> Unit, onBack: () -> Unit) 
             SectionHeader("Hosting")
             SwitchRow(
                 "Keep awake",
-                "Keep the CPU running while an image is hosted, so long copies are never interrupted.",
+                "Keep the CPU running while an image is hosted and the cable is in, so long copies are never interrupted.",
                 settings.keepAwake,
                 vm::setKeepAwake,
             )

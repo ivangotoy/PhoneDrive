@@ -232,7 +232,7 @@ private val sections = listOf(
             "Speed" to "The real link speed. If it says USB 2.0 although the phone supports USB 3, try another cable or port.",
             "Notification" to "Stays while an image is hosted and has an Eject button.",
             "Quick Settings tile" to "Add the PhoneDrive tile to see what is hosted and eject it with one tap.",
-            "Keep awake" to "Keeps the CPU running while hosting (Settings). On by default.",
+            "Keep awake" to "Keeps the CPU running while hosting with the cable in (Settings). On by default.",
             "USB speed" to "Settings - USB speed: the fastest speed the phone offers to the PC while hosting (Phone default, " +
                 "USB 3.2, USB 3.0 or USB 2.0). USB 2.0 can help when the link keeps dropping on a long or poor cable. Set " +
                 "when PhoneDrive switches to mass storage; the phone's own setting comes back when the last drive is " +

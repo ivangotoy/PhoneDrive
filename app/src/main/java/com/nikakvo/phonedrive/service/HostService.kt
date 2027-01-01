@@ -3,14 +3,17 @@ package com.nikakvo.phonedrive.service
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.PowerManager
 import android.service.quicksettings.TileService
 import android.content.ComponentName
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.nikakvo.phonedrive.PhoneDriveApp
@@ -33,7 +36,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Runs while an image is loaded: ongoing notification with Eject, optional wake lock,
+ * Runs while an image is loaded: ongoing notification with Eject, optional wake lock while the cable is in,
  * and it keeps the Quick Settings tile in sync. Stops itself when nothing is hosted.
  */
 class HostService : LifecycleService() {
@@ -42,6 +45,17 @@ class HostService : LifecycleService() {
     private var watcher: Job? = null
     private var prefWatcher: Job? = null
     private var started = false
+    /** The cable was plugged in or the link changed: read the state now, with the cable out the next reading is far off. */
+    private val cable = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = UsbMonitor.refresh()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // USB_STATE follows the data link, POWER_CONNECTED also tells of a charger. Both come from the system only.
+        val plugged = IntentFilter(ACTION_USB_STATE).apply { addAction(Intent.ACTION_POWER_CONNECTED) }
+        ContextCompat.registerReceiver(this, cable, plugged, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -63,7 +77,7 @@ class HostService : LifecycleService() {
         // Keep awake switched in Settings while an image is hosted: apply it right away.
         if (prefWatcher == null) prefWatcher = lifecycleScope.launch {
             PhoneDriveApp.prefs.settings.map { it.keepAwake }.distinctUntilChanged().drop(1).collect {
-                updateWakeLock(UsbMonitor.state.value?.loaded == true)
+                updateWakeLock(UsbMonitor.state.value?.cabled == true)
             }
         }
         return START_NOT_STICKY
@@ -77,7 +91,7 @@ class HostService : LifecycleService() {
             if (s.loaded) {
                 seenLoaded = true
                 emptyCount = 0
-                updateWakeLock(true)
+                updateWakeLock(s.cabled)
                 notify(buildNotification(s))
             } else {
                 // Give a fresh host a moment to show up before deciding there is nothing to watch.
@@ -147,12 +161,15 @@ class HostService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(cable)
         wakeLock?.release()
         wakeLock = null
         super.onDestroy()
     }
 
     companion object {
+        /** UsbManager.ACTION_USB_STATE, which the SDK hides. */
+        private const val ACTION_USB_STATE = "android.hardware.usb.action.USB_STATE"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_EJECT = "com.nikakvo.phonedrive.EJECT"
         fun intent(context: Context) = Intent(context, HostService::class.java)
