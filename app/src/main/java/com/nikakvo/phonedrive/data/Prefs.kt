@@ -20,10 +20,12 @@ data class Settings(
     val fastWrites: Boolean = false,
     /** Order of the image list (kept). The family filter is not kept: the list always opens showing all. */
     val sortBy: SortBy = SortBy.NAME_ASC,
-    /** Two drives at once: Mass Storage 2 (lun.1) next to Mass Storage 1 (off by default). */
+    /** Two drives at once: Drive 2 (lun.1) next to Drive 1 (off by default). */
     val twoDrives: Boolean = false,
     /** USB speed the phone offers while hosting (max_speed), "" = the phone's own setting. */
     val usbSpeed: String = "",
+    /** Boot key: the computer brand chosen last (Brand name), "" = none yet. */
+    val bootBrand: String = "",
     /** False only until the stored settings are read, so "choose a folder" never flashes up for a moment. */
     val loaded: Boolean = false,
 )
@@ -37,6 +39,7 @@ class Prefs(private val context: Context) {
         val shortcutToken = stringPreferencesKey("shortcut_token") // proves a "Host <image>" shortcut is ours
         val twoDrives = booleanPreferencesKey("two_drives")
         val usbSpeed = stringPreferencesKey("usb_speed")
+        val bootBrand = stringPreferencesKey("boot_brand")
         val speed0 = stringPreferencesKey("speed_before")          // max_speed before PhoneDrive changed it
         val created = stringSetPreferencesKey("created_images")   // root paths of images PhoneDrive created
         val prevUsb = stringPreferencesKey("prev_usb_config")     // USB mode before hosting started
@@ -52,6 +55,7 @@ class Prefs(private val context: Context) {
             sortBy = SortBy.of(it[K.sortBy]),
             twoDrives = it[K.twoDrives] ?: false,
             usbSpeed = it[K.usbSpeed].orEmpty(),
+            bootBrand = it[K.bootBrand].orEmpty(),
             loaded = true,
         )
     }
@@ -66,6 +70,7 @@ class Prefs(private val context: Context) {
     suspend fun setSortBy(v: SortBy) = context.store.edit { it[K.sortBy] = v.name }
     suspend fun setTwoDrives(v: Boolean) = context.store.edit { it[K.twoDrives] = v }
     suspend fun setUsbSpeed(v: String) = context.store.edit { it[K.usbSpeed] = v }
+    suspend fun setBootBrand(v: String) = context.store.edit { it[K.bootBrand] = v }
     suspend fun speed0(): String? = context.store.data.first()[K.speed0]
     suspend fun setSpeed0(v: String?) = context.store.edit { if (v == null) it.remove(K.speed0) else it[K.speed0] = v }
 

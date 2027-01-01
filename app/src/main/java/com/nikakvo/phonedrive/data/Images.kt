@@ -215,7 +215,7 @@ object Images {
         if (fs == null) {
             if (table == FsLayout.Table.NONE) return Result.success(Unit)
             step(STEP_TABLE)
-            return if (writeChunks(tableChunks(table, bytes, part, 0x07), path, workDir)) Result.success(Unit)
+            return if (writeChunks(tableChunks(table, bytes, part, 0x07, ""), path, workDir)) Result.success(Unit)
             else fail("Writing the partition table failed.")
         }
         val tools = RootShell.run("for t in fsck.exfat fsck_msdos; do command -v \$t >/dev/null && echo \$t; done").out
@@ -280,7 +280,7 @@ object Images {
             if (!same.ok) return@run fail("The file system in the image does not match what was made.")
             if (table != FsLayout.Table.NONE) {
                 step(STEP_TABLE)
-                if (!writeChunks(tableChunks(table, bytes, part, fs.mbrType), path, workDir)) return@run fail("Writing the partition table failed.")
+                if (!writeChunks(tableChunks(table, bytes, part, fs.mbrType, lab), path, workDir)) return@run fail("Writing the partition table failed.")
             }
             Result.success(Unit)
         }
@@ -288,13 +288,18 @@ object Images {
         return result
     }
 
-    /** The partition table pieces for one partition from 1 MiB over [part] sectors ([mbrType] for MBR). */
-    private fun tableChunks(table: FsLayout.Table, bytes: Long, part: Long, mbrType: Int): List<FsLayout.Chunk> = when (table) {
+    /**
+     * The partition table pieces for one partition from 1 MiB over [part] sectors ([mbrType] for MBR). A GPT
+     * partition is named like the drive ([label]); without a label it gets the name Windows gives.
+     */
+    internal fun tableChunks(
+        table: FsLayout.Table, bytes: Long, part: Long, mbrType: Int, label: String,
+    ): List<FsLayout.Chunk> = when (table) {
         FsLayout.Table.NONE -> emptyList()
         FsLayout.Table.MBR -> listOf(FsLayout.Chunk(0, FsLayout.mbr(part, mbrType, kotlin.random.Random.nextInt())))
         FsLayout.Table.GPT -> FsLayout.gpt(
             bytes / FsLayout.SECTOR, part, FsLayout.BASIC_DATA_GUID,
-            FsLayout.randomGuid(), FsLayout.randomGuid(), "Basic data partition",
+            FsLayout.randomGuid(), FsLayout.randomGuid(), label.ifEmpty { "Basic data partition" },
         ).let { listOf(it.head, it.tail) }
     }
 

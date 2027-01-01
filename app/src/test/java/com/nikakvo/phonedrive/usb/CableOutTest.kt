@@ -1,5 +1,6 @@
 package com.nikakvo.phonedrive.usb
 
+import com.nikakvo.phonedrive.service.wantsAwake
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,6 +29,16 @@ class CableOutTest {
     }
 
     @Test fun nothingHostedKeepsNothingAwake() = assertFalse(st("configured", "1", file = "").cabled)
+
+    @Test fun aWaitingBootKeyKeepsItAwakeWithTheCableOut() {
+        // A PC that is off often gives no USB power: the phone must still see it start.
+        assertTrue(wantsAwake(out, bootKey = true, keepAwake = false))
+        assertFalse(wantsAwake(out, bootKey = false, keepAwake = true))
+        assertTrue(wantsAwake(st("configured", "1"), bootKey = false, keepAwake = true))
+        assertFalse(wantsAwake(st("configured", "1"), bootKey = false, keepAwake = false))
+        assertFalse(wantsAwake(st("configured", "1", file = ""), bootKey = true, keepAwake = true))
+        assertFalse(wantsAwake(null, bootKey = true, keepAwake = true))
+    }
 
     @Test fun readingsAreRareOnlyWithTheCableOutAndNoScreen() {
         assertEquals(30000L, pollMs(onScreen = false, out))

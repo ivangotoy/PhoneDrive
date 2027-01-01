@@ -26,6 +26,7 @@ class GadgetEjectTest {
     private val held = "The PC is still using the drive. Eject it on the PC and try again."
     private val cleared = ArrayList<Int>()
     private var restored = 0
+    private val scripts = ArrayList<String>()
 
     /** [heldLun]: the drive whose clear script exits 3. */
     private fun shell(heldLun: Int?) {
@@ -46,6 +47,7 @@ class GadgetEjectTest {
                     val ran = if (stop == null) cmd else cmd.substring(0, stop)
                     for (i in 0..1) if ("L='$f/lun.$i'" in ran) cleared += i
                     if ("setprop sys.usb.config" in ran) restored++
+                    scripts += ran
                     if (stop == null) ShellResult(0, emptyList(), emptyList()) else ShellResult(3, listOf(held), emptyList())
                 }
             }
@@ -66,6 +68,24 @@ class GadgetEjectTest {
         assertTrue(r.getOrThrow())
         assertEquals(listOf(0, 1), cleared.distinct())
         assertEquals(1, restored)
+    }
+
+    /** The USB keyboard of Boot key: gone before the USB mode changes, left alone when a drive stays. */
+    @Test fun theKeyboardGoesOnlyWithTheLastDriveAndBeforeTheUsbMode() {
+        val rm = KeyScripts.remove(g)
+        shell(heldLun = null)
+        runBlocking { Gadget.eject("mtp,adb") }.getOrThrow()
+        val last = scripts.single { rm in it }
+        assertTrue(last.indexOf(rm) < last.indexOf("setprop sys.usb.config"))
+
+        scripts.clear()
+        runBlocking { Gadget.eject("mtp,adb", lun = 1) }.getOrThrow()
+        assertTrue("one drive of two", scripts.none { rm in it })
+
+        scripts.clear()
+        shell(heldLun = 0)
+        assertTrue(runBlocking { Gadget.eject("mtp,adb") }.isFailure)
+        assertTrue("a refused eject", scripts.none { rm in it })
     }
 
     @Test fun oneDriveOfTwoKeepsTheUsbMode() {

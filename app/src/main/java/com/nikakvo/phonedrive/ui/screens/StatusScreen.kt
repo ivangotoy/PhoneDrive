@@ -149,6 +149,7 @@ fun StatusScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
+                        InfoLine("Keyboard for the boot menu", if (s.keyboard) "Connected" else "Not connected")
                         InfoLine("USB mode", s.usbConfig.ifEmpty { "-" })
                         InfoLine("Controller", s.udc.ifEmpty { "not bound" })
                     }

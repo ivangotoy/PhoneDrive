@@ -18,9 +18,15 @@ import com.nikakvo.phonedrive.data.Unpack
 import com.nikakvo.phonedrive.data.UnpackPlan
 import com.nikakvo.phonedrive.data.Settings
 import com.nikakvo.phonedrive.root.RootShell
+import com.nikakvo.phonedrive.usb.BootKey
+import com.nikakvo.phonedrive.usb.BootTarget
+import com.nikakvo.phonedrive.usb.Brand
 import com.nikakvo.phonedrive.usb.Gadget
 import com.nikakvo.phonedrive.usb.HostController
 import com.nikakvo.phonedrive.usb.HostMode
+import com.nikakvo.phonedrive.usb.Key
+import com.nikakvo.phonedrive.usb.KeyPhase
+import com.nikakvo.phonedrive.usb.KeySession
 import com.nikakvo.phonedrive.usb.UsbMonitor
 import com.nikakvo.phonedrive.usb.UsbState
 import kotlinx.coroutines.channels.Channel
@@ -77,6 +83,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _hasMaxSpeed = MutableStateFlow(true)
     val hasMaxSpeed = _hasMaxSpeed.asStateFlow()
 
+    private val _hasKeyboard = MutableStateFlow(true)
+    val hasKeyboard = _hasKeyboard.asStateFlow()
+
     /** Detected content per image (key: root path). Cached by path + size + mtime. */
     private val _contents = MutableStateFlow<Map<String, Content>>(emptyMap())
     val contents = _contents.asStateFlow()
@@ -92,6 +101,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** One-shot messages for the snackbar. */
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
+    /** A file name for a message: long ones are cut in the middle, or they push the message off a low screen. */
+    private fun short(name: String) = NameCut.middle(name, 40)
+
     private fun say(text: String?) { if (!text.isNullOrBlank()) _messages.trySend(text) }
 
     init {
@@ -118,6 +130,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _hasCdrom.value = paths.hasCdrom
             _hasNofua.value = paths.hasNofua
             _hasMaxSpeed.value = paths.hasMaxSpeed
+            _hasKeyboard.value = paths.hasKeyboard
             kernelFlow.value = Gadget.kernel()
             _startup.value = Startup.READY
             runShortcut()
@@ -126,6 +139,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // An image may still be hosted from before (app was closed); bring the notification back.
             val s = Gadget.readState()
             if (s.loaded) HostController.ensureService(getApplication())
+            // A boot key from before may still be waiting for the PC.
+            if (s.keyboard) BootKey.adopt()
         }
     }
 
@@ -181,7 +196,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (exp == null) {
                 val lists = _images.value.filter { Detect.isChecksumFile(it.name) }.map { it.name }
                 if (lists.isEmpty()) {
-                    say("No checksum for ${img.name} found. Put the official SHA256SUMS (or ${img.name}.sha256) into the same folder.")
+                    say("No checksum found for ${short(img.name)}. Put the official SHA256SUMS, or a .sha256 file with the name of the image, into the same folder.")
                     return@launch
                 }
                 // No line has this name (the image was renamed after download): calculate the checksum once and
@@ -213,7 +228,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun host(img: ImageFile, mode: HostMode, lun: Int = 0) {
         viewModelScope.launch {
             HostController.host(getApplication(), img.rootPath, mode, lun)
-                .onSuccess { warn -> say(warn ?: "Hosting ${img.name} (${mode.short}" + (if (lun > 0) ", Drive ${lun + 1})" else ")")) }
+                .onSuccess { warn -> say(warn ?: "Hosting ${short(img.name)} (${mode.short}" + (if (lun > 0) ", Drive ${lun + 1})" else ")")) }
                 .onFailure { say(it.message) }
         }
     }
@@ -266,7 +281,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _busy.value = Busy("Resizing ${img.name}...", cancellable = false)
             Images.grow(img.rootPath, bytes)
-                .onSuccess { say("${img.name} is now ${formatSize(bytes)}") }
+                .onSuccess { say("${short(img.name)} is now ${formatSize(bytes)}") }
                 .onFailure { say(it.message) }
             _busy.value = null
             refresh()
@@ -292,7 +307,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     prefs.addCreated(img.rootPath)
                     _busy.value = Busy(title, false, progress = 1f, step = "Done")
                     delay(500)
-                    say("${img.name} is now ${formatSize(bytes)}, " + when {
+                    say("${short(img.name)} is now ${formatSize(bytes)}, " + when {
                         fs != null -> "empty ${fs.label}"
                         table == FsLayout.Table.NONE -> "blank"
                         else -> "one empty partition - format it on the PC"
@@ -316,7 +331,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess {
                     prefs.renameCreated(img.rootPath, it)
                     Shortcuts.renamed(getApplication(), img.rootPath, it)
-                    say("Renamed to $newName")
+                    say("Renamed to ${short(newName)}")
                 }
                 .onFailure { say(it.message) }
             refresh()
@@ -328,7 +343,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             Images.delete(img.rootPath)
                 .onSuccess {
                     prefs.removeCreated(img.rootPath)
-                    say("Deleted ${img.name}")
+                    say("Deleted ${short(img.name)}")
                 }
                 .onFailure { say(it.message) }
             refresh()
@@ -377,8 +392,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // Says "deleted" only when it was, as Delete does (fork).
                     val deleted = if (deleteAfter) Images.delete(img.rootPath)
                         .onSuccess { prefs.removeCreated(img.rootPath) }
-                        .fold({ ", ${img.name} deleted" }, { ", ${img.name} could not be deleted: ${it.message}" }) else ""
-                    say("Unpacked to ${plan.outName}$deleted")
+                        .fold({ ", ${short(img.name)} deleted" }, { ", ${short(img.name)} could not be deleted: ${it.message}" }) else ""
+                    say("Unpacked to ${short(plan.outName)}$deleted")
                 }
                 .onFailure { say(it.message) }
             _busy.value = null
@@ -400,6 +415,64 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setTwoDrives(v: Boolean) { viewModelScope.launch { prefs.setTwoDrives(v) } }
     fun setUsbSpeed(v: String) { viewModelScope.launch { prefs.setUsbSpeed(v) } }
 
+    /** Boot menu / BIOS setup shown on the main screen in place of the list, null = the list (always at the start). */
+    private val _bootPage = MutableStateFlow<BootTarget?>(null)
+    val bootPage = _bootPage.asStateFlow()
+    fun setBootPage(v: BootTarget?) { _bootPage.value = v }
+
+    /** The list of computer brands is open on the Boot menu / BIOS setup page. */
+    private val _pickBrand = MutableStateFlow(false)
+    val pickBrand = _pickBrand.asStateFlow()
+    fun setPickBrand(v: Boolean) { _pickBrand.value = v }
+
+    /**
+     * A tap on Boot menu or BIOS setup: the first opens its page (choose the computer), the second turns the boot
+     * key on, the third turns it off. From the list the first tap always opens the page, so nothing goes off by accident.
+     */
+    fun tapBoot(t: BootTarget) {
+        val s = BootKey.session.value
+        val brand = Brand.of(settings.value.bootBrand)
+        val u = usb.value
+        when {
+            _bootPage.value != t -> _bootPage.value = t
+            s.active && s.target == t -> stopBootKey()
+            !_hasKeyboard.value -> say("This kernel has no USB keyboard support.")
+            brand == null -> _pickBrand.value = true
+            u?.loaded != true || !u.linked -> say("Host an image first, then tap ${t.label} again.")
+            else -> bootKey(brand, t)
+        }
+    }
+
+    // Boot key: the phone as a USB keyboard.
+    val keySession: StateFlow<KeySession> = BootKey.session
+    fun setBootBrand(v: Brand) { viewModelScope.launch { prefs.setBootBrand(v.name) } }
+    fun bootKey(brand: Brand, target: BootTarget, now: Boolean = false) {
+        viewModelScope.launch { BootKey.start(target, brand.plan(target), now).onFailure { say(it.message) } }
+    }
+    /** Does not wait for the PC any longer: presses the keys of the running boot key right away. */
+    fun bootKeyNow() {
+        val s = BootKey.session.value
+        val target = s.target ?: return
+        val plan = s.plan ?: return
+        viewModelScope.launch { BootKey.start(target, plan, now = true).onFailure { say(it.message) } }
+    }
+    /**
+     * Off. While PhoneDrive only waits, the keyboard goes too. Once keys were sent it stays: the PC may be starting
+     * from the drive, and taking the keyboard away re-connects the drive.
+     */
+    fun stopBootKey() {
+        viewModelScope.launch {
+            val phase = BootKey.session.value.phase
+            // The second it takes to connect cannot be cut short.
+            if (phase == KeyPhase.ADDING) return@launch
+            if (phase == KeyPhase.WAIT_RESTART || phase == KeyPhase.WAIT_START) BootKey.remove().onFailure { say(it.message) }
+            else BootKey.stop()
+        }
+    }
+    fun connectKeyboard() { viewModelScope.launch { BootKey.connect().onFailure { say(it.message) } } }
+    fun removeKeyboard() { viewModelScope.launch { BootKey.remove().onFailure { say(it.message) } } }
+    fun pressKey(key: Key) { viewModelScope.launch { BootKey.press(key).onFailure { say(it.message) } } }
+
     fun shortcutsSupported() = Shortcuts.supported(getApplication())
 
     /** Asks the launcher to add a "Host <image>" shortcut to the home screen. */
@@ -420,6 +493,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onShortcut(intent: android.content.Intent?) {
         if (intent?.action != Shortcuts.ACTION_HOST) return
         _shortcutTaps.value += 1
+        _bootPage.value = null
         pendingShortcut = intent
         if (_startup.value == Startup.READY) runShortcut()
     }
@@ -431,12 +505,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val (path, mode) = Shortcuts.parse(intent, prefs.existingShortcutToken()) ?: return@launch
             val name = path.substringAfterLast('/')
             if (!RootShell.run("[ -f ${RootShell.q(path)} ]").ok) {
-                say("$name was not found. It was renamed, moved or deleted: remove this shortcut.")
+                say("${short(name)} was not found. It was renamed, moved or deleted: remove this shortcut.")
                 return@launch
             }
-            if (usb.value?.lunOf(path)?.mode == mode) { say("$name is already hosted (${mode.short})"); return@launch }
+            if (usb.value?.lunOf(path)?.mode == mode) { say("${short(name)} is already hosted (${mode.short})"); return@launch }
             HostController.host(getApplication(), path, mode)
-                .onSuccess { warn -> say(warn ?: "Hosting $name (${mode.short})") }
+                .onSuccess { warn -> say(warn ?: "Hosting ${short(name)} (${mode.short})") }
                 .onFailure { say(it.message) }
         }
     }

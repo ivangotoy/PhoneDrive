@@ -21,7 +21,6 @@ import kotlinx.coroutines.launch
 class EjectTileService : TileService() {
 
     private var job: Job? = null
-    private var last: UsbState? = null
 
     override fun onStartListening() {
         super.onStartListening()
@@ -37,7 +36,6 @@ class EjectTileService : TileService() {
         job?.cancel()
         job = PhoneDriveApp.appScope.launch(Dispatchers.Main) {
             val s = runCatching { Gadget.readState() }.getOrNull()
-            last = s
             render(s)
         }
     }
@@ -58,27 +56,31 @@ class EjectTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        if (last?.loaded == true) {
-            val app = applicationContext
-            PhoneDriveApp.appScope.launch(Dispatchers.Main) {
+        val app = applicationContext
+        // Read now: a tap right after the panel opened comes before the first state is there.
+        PhoneDriveApp.appScope.launch(Dispatchers.Main) {
+            val s = runCatching { Gadget.readState() }.getOrNull()
+            if (s?.loaded == true) {
                 // A refused eject (the PC still holds a drive) says why, like Eject in the notification (fork).
                 HostController.eject().onFailure { e ->
                     Toast.makeText(app, e.message ?: "Could not eject.", Toast.LENGTH_LONG).show()
                 }
                 refresh()
-            }
+            } else openApp()
+        }
+    }
+
+    private fun openApp() {
+        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (Build.VERSION.SDK_INT >= 34) {
+            startActivityAndCollapse(
+                PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+            )
         } else {
-            val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (Build.VERSION.SDK_INT >= 34) {
-                startActivityAndCollapse(
-                    PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-                )
-            } else {
-                // API 29-33 only have the Intent variant; the PendingIntent one is used above on 34+.
-                @Suppress("DEPRECATION")
-                @SuppressLint("StartActivityAndCollapseDeprecated")
-                startActivityAndCollapse(intent)
-            }
+            // API 29-33 only have the Intent variant; the PendingIntent one is used above on 34+.
+            @Suppress("DEPRECATION")
+            @SuppressLint("StartActivityAndCollapseDeprecated")
+            startActivityAndCollapse(intent)
         }
     }
 }

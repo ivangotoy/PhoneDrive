@@ -1,12 +1,15 @@
 package com.nikakvo.phonedrive.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.UsbOff
@@ -26,32 +29,33 @@ import com.nikakvo.phonedrive.ui.Startup
 @Composable
 fun StartupScreen(state: Startup, onRetry: () -> Unit) {
     Scaffold(topBar = { PdTopBar("PhoneDrive") }) { pad ->
-        Column(
-            Modifier.fillMaxSize().padding(pad).padding(32.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            when (state) {
-                Startup.CHECKING, Startup.READY -> {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(16.dp))
-                    Text("Checking root access...")
+        Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                when (state) {
+                    Startup.CHECKING, Startup.READY -> {
+                        CircularProgressIndicator()
+                        Spacer(Modifier.height(16.dp))
+                        Text("Checking root access...")
+                    }
+                    Startup.NO_ROOT -> Message(
+                        { Icon(Icons.Filled.Block, null, Modifier.size(56.dp)) },
+                        "Root access required",
+                        "PhoneDrive needs root to expose images over USB. Allow PhoneDrive in your root manager " +
+                            "and tap Retry.\n\nSukiSU and KernelSU do not ask: open the manager, go to Superuser, " +
+                            "turn PhoneDrive on. Magisk shows a prompt - choose Grant.",
+                        onRetry,
+                    )
+                    Startup.NO_GADGET -> Message(
+                        { Icon(Icons.Filled.UsbOff, null, Modifier.size(56.dp)) },
+                        "USB mass storage not supported",
+                        "No USB mass storage function (mass_storage.*) was found in /config/usb_gadget. " +
+                            "The kernel needs CONFIG_USB_CONFIGFS_MASS_STORAGE.",
+                        onRetry,
+                    )
                 }
-                Startup.NO_ROOT -> Message(
-                    { Icon(Icons.Filled.Block, null, Modifier.size(56.dp)) },
-                    "Root access required",
-                    "PhoneDrive needs root to expose images over USB. Allow PhoneDrive in your root manager " +
-                        "and tap Retry.\n\nSukiSU and KernelSU do not ask: open the manager, go to Superuser, " +
-                        "turn PhoneDrive on. Magisk shows a prompt - choose Grant.",
-                    onRetry,
-                )
-                Startup.NO_GADGET -> Message(
-                    { Icon(Icons.Filled.UsbOff, null, Modifier.size(56.dp)) },
-                    "USB mass storage not supported",
-                    "No USB mass storage function (mass_storage.*) was found in /config/usb_gadget. " +
-                        "The kernel needs CONFIG_USB_CONFIGFS_MASS_STORAGE.",
-                    onRetry,
-                )
             }
         }
     }

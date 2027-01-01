@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SnippetFolder
 import androidx.compose.material.icons.outlined.Usb
+import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,15 +41,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nikakvo.phonedrive.BuildConfig
 import com.nikakvo.phonedrive.R
@@ -73,12 +78,14 @@ private val Pink = Color(0xFFF48FB1)
  */
 @Composable
 fun PhoneDriveDrawer(usb: UsbState?, items: List<DrawerItem>, current: String) {
+    // 300 dp for the menu itself: in landscape the camera cutout or the navigation bar at this side comes on top.
+    val side = DrawerDefaults.windowInsets.asPaddingValues().calculateStartPadding(LocalLayoutDirection.current)
     ModalDrawerSheet(
         drawerContainerColor = Color(0xFF0F1312),
         // The container is not a theme colour, so the content colour must be given (else text turns black).
         drawerContentColor = MaterialTheme.colorScheme.onSurface,
         drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
-        modifier = Modifier.width(300.dp),
+        modifier = Modifier.width(300.dp + side),
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             DrawerHeader(usb)
@@ -136,10 +143,11 @@ fun drawerItems(
 
 @Composable
 private fun DrawerHeader(usb: UsbState?) {
-    Box(Modifier.fillMaxWidth().height(230.dp).background(Color(0xFF07181B))) {
-        CircuitArt(Modifier.fillMaxSize())
+    Box(Modifier.fillMaxWidth().heightIn(min = 230.dp).background(Color(0xFF07181B))) {
+        // Some traces start outside the picture: without the clip they show beside it in landscape.
+        CircuitArt(Modifier.matchParentSize().clipToBounds())
         Column(
-            Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 18.dp),
+            Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -160,11 +168,10 @@ private fun DrawerHeader(usb: UsbState?) {
                 }
             }
             // What is hosted right now, from the live state (same words as the status card).
-            val (text, color) = when {
-                usb == null -> "Reading USB state..." to MaterialTheme.colorScheme.onSurfaceVariant
-                !usb.loaded -> "Not hosting any images" to MaterialTheme.colorScheme.onSurfaceVariant
-                usb.exposed && usb.link == Link.CONNECTED -> usb.namesWithModes to Ok
-                else -> usb.names to Warn
+            val color = when {
+                usb == null || !usb.loaded -> MaterialTheme.colorScheme.onSurfaceVariant
+                usb.exposed && usb.link == Link.CONNECTED -> Ok
+                else -> Warn
             }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xEB111A17))
@@ -173,8 +180,11 @@ private fun DrawerHeader(usb: UsbState?) {
             ) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(color))
                 Spacer(Modifier.width(10.dp))
-                Text(text, style = MaterialTheme.typography.bodySmall, color = color.copy(alpha = 0.9f),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val style = MaterialTheme.typography.bodySmall
+                val textColor = color.copy(alpha = 0.9f)
+                if (usb == null || !usb.loaded) Text(
+                    if (usb == null) "Reading USB state..." else "Not hosting any images", style = style, color = textColor,
+                ) else HostedNames(usb, withModes = color == Ok, style = style, color = textColor)
             }
         }
     }

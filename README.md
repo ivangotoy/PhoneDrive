@@ -18,11 +18,12 @@ Kotlin and Jetpack Compose. No code or graphics from DriveDroid are used.
 ## Screenshots
 
 <p align="center">
-  <img src="assets/screen-main.png" alt="Image list" width="19%">
-  <img src="assets/screen-menu.png" alt="Side menu" width="19%">
-  <img src="assets/screen-host.png" alt="Host menu" width="19%">
-  <img src="assets/screen-status.png" alt="Status" width="19%">
-  <img src="assets/screen-create.png" alt="Create image" width="19%">
+  <img src="assets/screen-main.png" alt="Image list" width="16%">
+  <img src="assets/screen-boot.png" alt="Boot menu" width="16%">
+  <img src="assets/screen-menu.png" alt="Side menu" width="16%">
+  <img src="assets/screen-host.png" alt="Host menu" width="16%">
+  <img src="assets/screen-status.png" alt="Status" width="16%">
+  <img src="assets/screen-create.png" alt="Create image" width="16%">
 </p>
 
 ## Features
@@ -32,6 +33,8 @@ Kotlin and Jetpack Compose. No code or graphics from DriveDroid are used.
   (for Rufus, Ventoy or your own files) and **CD-ROM** (real ISO 9660/UDF images)
 - **Two drives at once** (optional): for example a Windows ISO as CD-ROM on Drive 1 and a writable driver drive
   on Drive 2 for "Load driver" in Windows setup; each drive is ejected on its own
+- **Boot key** (optional, on only when you turn it on): the phone is also a USB keyboard and presses the boot menu or BIOS key when the PC starts (F12, Esc,
+  F11... by brand), for a PC that is running or off; with a key pad for arrows, Enter and every function key
 - Swap images without leaving USB mode; the PC shows the image name as the drive name, for example
   "PhoneDrv Kali Live USB Device"
 - Eject from the app, the notification or a Quick Settings tile - also when the PC locks the drive
@@ -66,6 +69,9 @@ Kotlin and Jetpack Compose. No code or graphics from DriveDroid are used.
 - Root: SukiSU, KernelSU, Magisk or another root solution
 - A kernel with USB mass storage in configfs (`CONFIG_USB_CONFIGFS_MASS_STORAGE`) - most phones have it
 - Android 10 or newer
+- For Boot key: a kernel with the USB keyboard function (`CONFIG_USB_CONFIGFS_F_HID`, in every current GKI kernel), and
+  Fast Boot turned off in the PC's BIOS
+- For systems that are not signed for Secure Boot (Kali Linux, for example): Secure Boot turned off in the PC's BIOS
 - A USB data cable (a USB 3 cable and port make copying much faster)
 
 Developed and tested on a Poco F6 Pro (HyperOS, Android 16, Qualcomm). Other phones with a configfs USB gadget
@@ -89,12 +95,28 @@ PhoneDrive never checks for updates by itself (it has no internet permission): "
 opens the latest release page in your browser, or let [Obtainium](https://github.com/ImranR98/Obtainium) watch
 this repository for you.
 
+### Android developer verification (from 2027)
+
+Google is adding developer verification to certified Android devices. Since 30 September 2026 it applies only to apps installed from participating app stores in Brazil, Indonesia, Singapore and Thailand; in 2027 Google expands it worldwide to all apps. PhoneDrive's developer is not registered with Google's developer verification, so once it applies on your phone, PhoneDrive can be installed only after a one-time setup that Google calls the **advanced flow** ([Google's description](https://android-developers.googleblog.com/2026/03/android-developer-verification.html), [FAQ](https://developer.android.com/developer-verification/guides/faq)):
+
+1. Turn on Developer options (usually Settings -> About phone -> tap "Build number" seven times; the name differs on some phones).
+2. Start the advanced flow and confirm that nobody is talking you into it (a short check against scam calls).
+3. Restart the phone and unlock it again.
+4. Wait the one-time protective period of one day, then come back and confirm with your fingerprint, face unlock or PIN.
+5. Choose whether installs from unverified developers stay allowed for 7 days or indefinitely.
+6. Open the PhoneDrive APK. Android still shows a warning that the app comes from an unverified developer: tap **Install anyway**.
+
+Developer options can be turned off again afterwards; the setting stays. Updates of such apps need the advanced flow to stay enabled. Installing with `adb install PhoneDrive-<version>.apk` from a computer is not affected and has no waiting period.
+
 ## How it works
 
 PhoneDrive writes the image path and the `ro`/`cdrom` flags to the mass storage LUN in
 `/config/usb_gadget/*/functions/mass_storage.*/lun.0` (and `lun.1` for the second drive), then sets `sys.usb.config=mass_storage` so the
 vendor USB stack adds the drive to the USB configuration (adb stays available). Eject clears the LUN (first with
 `lun.0/forced_eject` when the kernel has it) and restores the previous `sys.usb.config`.
+
+Boot key adds a second function, `functions/hid.phonedrive` (a standard boot keyboard), next to mass storage and writes
+key reports to `/dev/hidgN`. It is removed before every change of the USB mode.
 
 ## Building
 

@@ -22,6 +22,8 @@ data class GadgetPaths(
     val hasNofua: Boolean = false,
     /** The gadget has a writable max_speed (the USB speed the phone offers to the PC). */
     val hasMaxSpeed: Boolean = false,
+    /** False only when the kernel's own configuration says it has no USB keyboard function (f_hid). */
+    val hasKeyboard: Boolean = true,
 ) {
     fun lunPath(i: Int) = "$function/lun.$i"
 }
@@ -56,6 +58,7 @@ data class UsbState(
     val speed: String = "",         // current_speed, e.g. high-speed / super-speed
     val maxSpeed: String = "",
     val linked: Boolean = false,    // mass storage function is part of the active USB configuration
+    val keyboard: Boolean = false,  // PhoneDrive's USB keyboard is part of it too (Boot key)
     val usbConfig: String = "",     // sys.usb.config
     val power: String = "",         // /sys/class/power_supply/usb/online: "1" = USB power present, "" = not readable
     /** Set by [UsbMonitor]: power without a data link has lasted long enough to call it [Link.POWER_ONLY]. */
@@ -77,8 +80,6 @@ data class UsbState(
     val hasSecond get() = luns.any { it.index == 1 }
     /** File name(s) of what is hosted: "a.iso", or "a.iso + b.img" with two drives. */
     val names get() = drives.joinToString(" + ") { it.file.substringAfterLast('/') }
-    /** "a.iso (CD-ROM)", or "a.iso (CD-ROM) + b.img (Writable)". */
-    val namesWithModes get() = drives.joinToString(" + ") { "${it.file.substringAfterLast('/')} (${it.mode?.short})" }
     /** The image is loaded AND the phone is presenting the drive on the USB port. */
     val exposed get() = loaded && linked && udc.isNotEmpty()
     /**
@@ -165,6 +166,9 @@ object Gadget {
             [ -e "${'$'}L/forced_eject" ] && echo forced=1 || echo forced=0
             [ -e "${'$'}L/nofua" ] && echo nofua=1 || echo nofua=0
             [ -e "${'$'}{best%%\|*}/max_speed" ] && echo maxspeed=1 || echo maxspeed=0
+            # Only reads the kernel configuration: trying to make the function can crash some kernels.
+            k=${'$'}(zcat /proc/config.gz 2>/dev/null | grep -E 'CONFIG_USB_CONFIGFS(_F_HID)?[ =]')
+            case "${'$'}k" in *CONFIG_USB_CONFIGFS_F_HID=[ym]*) ;; *CONFIG_USB_CONFIGFS=*) echo keyboard=0 ;; esac
             """.trimIndent()
         )
         if (!r.ok || r.out.isEmpty()) return null
@@ -178,6 +182,7 @@ object Gadget {
             hasForcedEject = r.out.contains("forced=1"),
             hasNofua = r.out.contains("nofua=1"),
             hasMaxSpeed = r.out.contains("maxspeed=1"),
+            hasKeyboard = !r.out.contains("keyboard=0"),
         ).also { cached = it }
     }
 
@@ -211,6 +216,7 @@ object Gadget {
               done
             done
             echo "linked=${'$'}linked"
+            for l in ${'$'}G/configs/*/${KeyScripts.NAME}; do [ -L "${'$'}l" ] && echo "keyboard=1"; done
             echo "usbconfig=${'$'}(getprop sys.usb.config)"
             echo "power=${'$'}(cat /sys/class/power_supply/usb/online 2>/dev/null)"
             """.trimIndent()
@@ -229,6 +235,7 @@ object Gadget {
             speed = kv["speed"].orEmpty(),
             maxSpeed = kv["maxspeed"].orEmpty(),
             linked = kv["linked"] == "1",
+            keyboard = kv["keyboard"] == "1",
             usbConfig = kv["usbconfig"].orEmpty(),
             power = kv["power"].orEmpty(),
         )
@@ -295,6 +302,8 @@ object Gadget {
             case "${'$'}prev" in *mass_storage*) inms=1 ;; *) inms=0 ;; esac
             if [ ${'$'}inms = 0 ]; then
               # Not in mass storage mode yet: the function is not active, so lun.1 can be made or removed now.
+              # A left-over keyboard must go before the mode is switched.
+              ${KeyScripts.remove(p.gadget)}
               if [ $second = 1 ]; then
                 [ -d ${'$'}F/lun.1 ] || mkdir ${'$'}F/lun.1 2>/dev/null || echo "nosecond"
                 if [ -d ${'$'}F/lun.1 ] && [ -z "${'$'}(cat ${'$'}F/lun.1/file 2>/dev/null)" ]; then
@@ -419,6 +428,9 @@ object Gadget {
         if (s.drives.any { it.index !in targets }) return Result.success(false)
         val r = RootShell.run(
             buildString {
+                // The keyboard goes before the USB mode changes: with it in place the vendor USB service mixes up the
+                // new one. After the drives (fork): a refused eject leaves the keyboard and the drive as they are.
+                append(KeyScripts.remove(p.gadget)).append('\n')
                 append("sync\n")
                 append(restoreScript(p, restoreTo, speed0)).append('\n')
                 // lun.1 can only go once the vendor USB service has taken mass storage out (max ~3 s);

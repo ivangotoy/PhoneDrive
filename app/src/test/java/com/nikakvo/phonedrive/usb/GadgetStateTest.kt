@@ -45,7 +45,7 @@ class GadgetStateTest {
             "lun0=1", "file0=/data/media/0/iso/a=b.img", "ro0=1", "cdrom0=0", "nofua0=1",
             "lun1=1", "file1=", "ro1=0", "cdrom1=1", "nofua1=0",
             "udc=dummy_udc.0", "udcstate=configured", "speed=high-speed ", "maxspeed=super-speed",
-            "linked=1", "usbconfig=mtp,mass_storage", "power=1",
+            "linked=1", "keyboard=1", "usbconfig=mtp,mass_storage", "power=1",
         )
         val s = runBlocking { Gadget.readState() }
         assertEquals(
@@ -56,7 +56,7 @@ class GadgetStateTest {
                     Lun(1, "", readOnly = false, cdrom = true, nofua = false),
                 ),
                 udc = "dummy_udc.0", udcState = "configured", speed = "high-speed", maxSpeed = "super-speed",
-                linked = true, usbConfig = "mtp,mass_storage", power = "1",
+                linked = true, keyboard = true, usbConfig = "mtp,mass_storage", power = "1",
             ),
             s,
         )

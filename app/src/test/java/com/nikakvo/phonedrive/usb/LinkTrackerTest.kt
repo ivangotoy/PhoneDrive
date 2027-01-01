@@ -160,7 +160,6 @@ class LinkTrackerTest {
         assertEquals(1, s.lunOf("/data/media/0/iso/drivers.img")?.index)
         assertEquals(null, s.lunOf("/data/media/0/iso/x.img"))
         assertEquals(HostMode.WRITABLE, s.mode)
-        assertEquals("drivers.img (Writable)", s.namesWithModes)
         assertEquals(true, s.exposed)
     }
 }

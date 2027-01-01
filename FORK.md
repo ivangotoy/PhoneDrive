@@ -90,7 +90,7 @@ its header). It covers:
 
 ## Fork changes to the app
 
-Upstream 1.2.1 already includes the fixes this fork sent upstream, and upstream's own versions of the control-character
+Upstream 1.3.0 already includes the fixes this fork sent upstream, and upstream's own versions of the control-character
 and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstream.sha`, the fork changes:
 
 - Root scripts print folder names and Unpack's "already exists" text with printf, not echo, and the USB gadget code
@@ -100,7 +100,7 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   restarted, root shell killed) names a process that may be another one by now: it is removed before the next job
   starts, and Cancel with no job running stops nothing.
 - Ejecting every drive empties each drive on its own: a drive the PC still holds no longer keeps the other drive
-  loaded. The USB mode goes back only when every drive is empty.
+  loaded. The USB mode goes back, and the Boot key keyboard is taken away, only when every drive is empty.
 - When the kernel refuses an image and putting the USB mode back fails too, the app keeps the old USB mode, so the
   next Eject can still put it back.
 - Calculate checksum and Verify show a progress bar and the amount checked instead of only a spinner. Root reads how
@@ -144,7 +144,8 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   old code page with no Unicode Path field shows `?` for the characters that are not UTF-8.
 - With the cable out an image that stays hosted no longer drains the battery: "Keep awake" keeps the phone awake only
   while the cable is in, and the USB state is read every 30 s instead of every 3 s (every second while the app is
-  open, as before). Plugging in is noticed at once, through Android's own USB and power messages.
+  open, as before). Plugging in is noticed at once, through Android's own USB and power messages. A Boot key that
+  waits for the PC keeps the phone awake with the cable out too, for the 30 minutes it waits at most.
 
 The fork's own JVM tests:
 

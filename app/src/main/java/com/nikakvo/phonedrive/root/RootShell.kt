@@ -1,8 +1,10 @@
 package com.nikakvo.phonedrive.root
 
+import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.Executor
 
 /** Result of one root shell command. */
 data class ShellResult(val code: Int, val out: List<String>, val err: List<String>) {
@@ -75,6 +77,32 @@ object RootShell {
             val err = ArrayList<String>()
             val r = shell.newJob().add(script).to(out, err).exec()
             ShellResult(r.code, out, err)
+        } finally {
+            runCatching { shell.close() }
+        }
+    }
+
+    @Volatile private var second: Shell? = null
+
+    /** Like [run], but on a second shell: for short commands that may have to wait, so the live status goes on. */
+    suspend fun runOwn(cmd: String): ShellResult = withContext(Dispatchers.IO) {
+        val shell = second?.takeIf { it.isAlive }
+            ?: Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build().also { second = it }
+        val out = ArrayList<String>()
+        val err = ArrayList<String>()
+        val r = shell.newJob().add(subshell(cmd)).to(out, err).exec()
+        ShellResult(r.code, out, err)
+    }
+
+    /** Runs [script] in its own root shell and process and gives every line it prints to [onLine] at once. */
+    suspend fun stream(script: String, onLine: (String) -> Unit): Int = withContext(Dispatchers.IO) {
+        val shell = Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build()
+        try {
+            val out = object : CallbackList<String>(Executor { it.run() }) {
+                override fun onAddElement(e: String?) { e?.let(onLine) }
+            }
+            // Its own input: it must not read the commands of the shell it was started from.
+            shell.newJob().add("sh -c ${q(script)} < /dev/null").to(out, ArrayList<String>()).exec().code
         } finally {
             runCatching { shell.close() }
         }

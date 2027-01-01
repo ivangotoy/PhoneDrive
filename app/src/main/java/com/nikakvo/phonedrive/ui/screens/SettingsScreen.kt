@@ -6,19 +6,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nikakvo.phonedrive.data.Paths
@@ -98,7 +96,7 @@ fun SettingsScreen(vm: MainViewModel, go: (Screen) -> Unit, onBack: () -> Unit) 
         }
     }
 
-    if (pickingSpeed) AlertDialog(
+    if (pickingSpeed) PdDialog(
         onDismissRequest = { pickingSpeed = false },
         title = { Text("USB speed") },
         text = {
@@ -187,27 +185,23 @@ fun FolderPicker(vm: MainViewModel, start: String, onDismiss: () -> Unit, onPick
     var reload by remember { mutableStateOf(0) }
     var naming by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(dir, reload) { subs = vm.subDirs(dir) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(dir, reload) { subs = vm.subDirs(dir); scroll.scrollTo(0) }
 
-    AlertDialog(
+    PdDialog(
         onDismissRequest = onDismiss,
+        scroll = scroll,
         title = { Text("Images folder") },
         text = {
             Column {
                 Text(if (dir == top) "$dir (internal storage)" else dir,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.size(8.dp))
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    item { FolderRow("New folder", Icons.Filled.CreateNewFolder) { naming = true } }
-                    if (dir != top) item {
-                        FolderRow("..", Icons.AutoMirrored.Filled.ArrowBack) { dir = dir.substringBeforeLast('/') }
-                    }
-                    items(subs) { name -> FolderRow(name, Icons.Filled.Folder) { dir = "$dir/$name" } }
-                    if (subs.isEmpty()) item {
-                        Text("No sub-folders", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 12.dp))
-                    }
-                }
+                FolderRow("New folder", Icons.Filled.CreateNewFolder) { naming = true }
+                if (dir != top) FolderRow("..", Icons.AutoMirrored.Filled.ArrowBack) { dir = dir.substringBeforeLast('/') }
+                subs.forEach { name -> FolderRow(name, Icons.Filled.Folder) { dir = "$dir/$name" } }
+                if (subs.isEmpty()) Text("No sub-folders", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp))
             }
         },
         confirmButton = { TextButton(onClick = { onPick(dir) }) { Text("USE THIS FOLDER") } },
@@ -239,7 +233,9 @@ private fun NewFolderDialog(existing: List<String>, onDismiss: () -> Unit, onCre
         existing.any { it.equals(trimmed, ignoreCase = true) } -> "A folder with this name already exists"
         else -> null
     }
-    AlertDialog(
+    val valid = trimmed.isNotEmpty() && problem == null
+    val create = { onCreate(trimmed) { error = it } }
+    PdDialog(
         onDismissRequest = onDismiss,
         title = { Text("New folder") },
         text = {
@@ -250,10 +246,13 @@ private fun NewFolderDialog(existing: List<String>, onDismiss: () -> Unit, onCre
                 singleLine = true,
                 isError = problem != null || error != null,
                 supportingText = { (problem ?: error)?.let { Text(it) } },
+                // In landscape the keyboard covers the buttons: its own Done key creates the folder too.
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (valid) create() else defaultKeyboardAction(ImeAction.Done) }),
             )
         },
         confirmButton = {
-            TextButton(enabled = trimmed.isNotEmpty() && problem == null, onClick = { onCreate(trimmed) { error = it } }) {
+            TextButton(enabled = valid, onClick = create) {
                 Text("CREATE")
             }
         },
@@ -269,6 +268,6 @@ private fun FolderRow(name: String, icon: androidx.compose.ui.graphics.vector.Im
     ) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(12.dp))
-        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(name)
     }
 }

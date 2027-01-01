@@ -110,4 +110,17 @@ class ImagesShellTest {
         assertEquals(listOf("alpha", "Beta", "zeta"), runBlocking { Images.subDirs("/sdcard") })
         assertTrue(script.startsWith("for f in '/data/media/0'/*;"))
     }
+
+    @Test fun gptPartitionIsNamedLikeTheDrive() {
+        fun name(label: String): String {
+            val bytes = 64L * 1024 * 1024
+            val head = Images.tableChunks(
+                FsLayout.Table.GPT, bytes, FsLayout.partitionSectors(bytes, FsLayout.Table.GPT), 0x07, label,
+            ).first().bytes
+            // First entry in sector 2, the name at byte 56, 36 UTF-16 characters.
+            return String(head, 1024 + 56, 72, Charsets.UTF_16LE).trimEnd('\u0000')
+        }
+        assertEquals("ПРОГРАМИ", name("ПРОГРАМИ"))
+        assertEquals("Basic data partition", name(""))
+    }
 }

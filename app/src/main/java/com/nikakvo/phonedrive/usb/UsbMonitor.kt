@@ -27,15 +27,23 @@ object UsbMonitor {
     private val kick = Channel<Unit>(Channel.CONFLATED)
     private val screens = AtomicInteger(0)
     private val tracker = LinkTracker()
+    private val quiet = QuietPort()
 
     val state: StateFlow<UsbState?> = flow {
         while (true) {
-            val s = runCatching { Gadget.readState() }.getOrNull()?.let { tracker.settle(it, SystemClock.elapsedRealtime()) }
+            val s = runCatching { Gadget.readState() }.getOrNull()?.let {
+                val now = SystemClock.elapsedRealtime()
+                quiet.update(it, now)
+                tracker.settle(it, now)
+            }
             emit(s)
             withTimeoutOrNull(pollMs(screens.get() > 0, s)) { kick.receive() }
         }
     }.distinctUntilChanged()
         .stateIn(PhoneDriveApp.appScope, SharingStarted.WhileSubscribed(3000), null)
+
+    /** The PC on the cable is off or just starting: the port has power, but no system took the phone for seconds. */
+    fun noPc(): Boolean = quiet.noPc(SystemClock.elapsedRealtime())
 
     fun refresh() { kick.trySend(Unit) }
 

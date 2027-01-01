@@ -11,10 +11,15 @@ import kotlinx.coroutines.sync.withLock
 object HostController {
     private val lock = Mutex()
 
+    /** Runs [block] while no host, eject or keyboard change is going on. */
+    suspend fun <T> exclusive(block: suspend () -> T): T = lock.withLock { block() }
+
     /** Hosts [rootFile] in [mode] on drive [lun] (0 = Drive 1, 1 = Drive 2). */
     suspend fun host(context: Context, rootFile: String, mode: HostMode, lun: Int = 0): Result<String?> = lock.withLock {
         val prefs = PhoneDriveApp.prefs
         val set = prefs.current()
+        // A waiting boot key would take the re-connect below for a restart of the PC.
+        BootKey.halt()
         UsbMonitor.expectReconnect()
         val res = Gadget.host(rootFile, mode, set.fastWrites, lun, set.twoDrives, set.usbSpeed)
         if (res.isFailure) {
@@ -46,6 +51,8 @@ object HostController {
     /** Ejects drive [lun], or every drive when null. The USB mode goes back when no drive is left. */
     suspend fun eject(lun: Int? = null): Result<Unit> = lock.withLock {
         val prefs = PhoneDriveApp.prefs
+        // The last drive goes: the USB mode changes and the keyboard goes with it.
+        if (lun == null || Gadget.readState().drives.none { it.index != lun }) BootKey.halt()
         UsbMonitor.expectReconnect()
         val res = Gadget.eject(prefs.prevUsbConfig(), lun, prefs.speed0())
         res.onSuccess { left -> if (left) { prefs.setPrevUsbConfig(null); prefs.setSpeed0(null) } }
