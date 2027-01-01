@@ -27,13 +27,22 @@ internal object UnpackScript {
 
     /**
      * [name] with every control character (newline, tab, ...) as '_': a line-based list must see one name per line.
-     * So is every invisible or right-to-left character (Unicode category Cf) and U+2028 and U+2029: with one of them
-     * a name looks like another (fork). Goes by code point, as some of them are surrogate pairs.
+     * So is every invisible or right-to-left character (Unicode category Cf, [ignorable]) and U+2028 and U+2029: with
+     * one of them a name looks like another (fork). Goes by code point, as some of them are surrogate pairs.
      */
     fun cleanName(name: String): String = buildString {
         for (c in name.codePoints()) when (Character.getType(c).toByte()) {
             Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> append('_')
-            else -> appendCodePoint(c)
+            else -> if (ignorable.any { c in it }) append('_') else appendCodePoint(c)
         }
     }
+
+    /**
+     * Unicode's Default_Ignorable_Code_Point (drawn as nothing) outside category Cf: fillers, variation selectors, also
+     * the one behind an emoji, and unassigned ones. From DerivedCoreProperties.txt, as no call gives it (fork).
+     */
+    private val ignorable = listOf(
+        0x034F..0x034F, 0x115F..0x1160, 0x17B4..0x17B5, 0x180B..0x180D, 0x180F..0x180F, 0x2065..0x2065, 0x3164..0x3164,
+        0xFE00..0xFE0F, 0xFFA0..0xFFA0, 0xFFF0..0xFFF8, 0xE0000..0xE0000, 0xE0002..0xE001F, 0xE0080..0xE0FFF,
+    )
 }

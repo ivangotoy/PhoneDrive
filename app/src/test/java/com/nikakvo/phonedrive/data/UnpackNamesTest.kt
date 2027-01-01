@@ -15,15 +15,20 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Invisible and right-to-left characters in the names of a ZIP's files (fork): none reaches the Unpack dialog or the
- * name of the new image, every other character stays, and the file is still found by its real name. Whether such a
- * character is left out or replaced is open here.
+ * name of the new image, every other character stays, and the file is still found by its real name.
  */
 class UnpackNamesTest {
     private val rootRunner = RootShell.runner
     @After fun restore() { RootShell.runner = rootRunner }
 
-    /** Unicode category Cf and the line and paragraph separators, also outside the first 65536 code points. */
-    private fun hides(cp: Int) = Character.getType(cp) == Character.FORMAT.toInt() || cp == 0x2028 || cp == 0x2029
+    /** Default_Ignorable_Code_Point, whole, as DerivedCoreProperties.txt of unicode.org lists it. */
+    private val ignorable = listOf(0xAD..0xAD, 0x34F..0x34F, 0x61C..0x61C, 0x115F..0x1160, 0x17B4..0x17B5, 0x180B..0x180F,
+        0x200B..0x200F, 0x202A..0x202E, 0x2060..0x206F, 0x3164..0x3164, 0xFE00..0xFE0F, 0xFEFF..0xFEFF, 0xFFA0..0xFFA0,
+        0xFFF0..0xFFF8, 0x1BCA0..0x1BCA3, 0x1D173..0x1D17A, 0xE0000..0xE0FFF)
+
+    /** That, Unicode category Cf and the line and paragraph separators, also outside the first 65536 code points. */
+    private fun hides(cp: Int) = Character.getType(cp) == Character.FORMAT.toInt() || cp == 0x2028 || cp == 0x2029 ||
+        ignorable.any { cp in it }
     private fun hidden(s: String) = s.codePoints().anyMatch(::hides)
     private fun esc(s: String) = s.codePoints().toArray().joinToString("") { if (it in 0x20..0x7E) it.toChar().toString() else "<%X>".format(it) }
     private fun str(cp: Int) = String(Character.toChars(cp))
@@ -40,6 +45,11 @@ class UnpackNamesTest {
         val shown = allHidden.filter { hidden(label("dir/ka${str(it)}li.iso")) }
         assertEquals("in the new name", "", name.joinToString(" ") { "%X".format(it) })
         assertEquals("in the dialog", "", shown.joinToString(" ") { "%X".format(it) })
+        // replaced, not left out; a variation selector behind an emoji too
+        val other = ignorable.flatten().filter { out("ka${str(it)}li.iso") != "ka_li.iso" || label("ka${str(it)}li.iso") != "ka_li.iso" }
+        assertEquals("not as _", "", other.joinToString(" ") { "%X".format(it) })
+        assertEquals("\u2764_.img", out("dir/\u2764\uFE0F.img"))
+        assertEquals("dir/\u2764_.img", label("dir/\u2764\uFE0F.img"))
     }
 
     /** Taken names are compared with the cleaned name: the new image never gets the name of one that is there. */
@@ -70,13 +80,14 @@ class UnpackNamesTest {
         val symbols = setOf(Character.OTHER_SYMBOL, Character.MODIFIER_SYMBOL, Character.MATH_SYMBOL, Character.CURRENCY_SYMBOL).map { it.toInt() }
         val changed = (0x20..Character.MAX_CODE_POINT).filter { cp ->
             val t = Character.getType(cp)
+            if (hides(cp)) return@filter false
             if (!Character.isLetterOrDigit(cp) && t !in spaces && t !in marks && t !in symbols) return@filter false
             val n = "a${str(cp)}b.img"
             out("dir/$n") != n || label("dir/$n") != "dir/$n"
         }
         assertEquals("", changed.joinToString(" ") { "%X".format(it) })
         for (n in listOf("Образ 24.04.img", "صورة.iso", "תמונה.iso", "e\u0301te\u0301.img", "डिस्क.img", "a\u00A0b\u3000c.img",
-            "\uD83D\uDE00 \uD83C\uDDE7\uD83C\uDDEC.img", "\u2764\uFE0F.img", "\uD840\uDC00.img")) {
+            "\uD83D\uDE00 \uD83C\uDDE7\uD83C\uDDEC.img", "\uD840\uDC00.img")) {
             assertEquals(n, out("dir/$n"))
             assertEquals("dir/$n", label("dir/$n"))
         }

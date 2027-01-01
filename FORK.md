@@ -157,6 +157,9 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   a ZIP lies about it: it stops before the image would take them, and keeps nothing. Before, only the dialog checked.
 - Invisible and right-to-left characters in the name of a ZIP's file show as `_` in the Unpack dialog, in its errors
   and in the new image's name, like control characters. Before, such a name could look like that of another image.
+  Invisible are Unicode's format characters (Cf) and all it calls Default_Ignorable_Code_Point, so also the variation
+  selector behind some emoji. Spaces, blank symbols (U+2800) and letters that look alike in two scripts stay: with
+  those a name can still look like another.
 - Cancel also stops Unpack while it skips the files before the chosen one in a ZIP. Before, it had no effect until then.
 - With the cable out an image that stays hosted no longer drains the battery: "Keep awake" keeps the phone awake only
   while the cable is in, and the USB state is read every 30 s instead of every 3 s (every second while the app is
