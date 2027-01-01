@@ -25,6 +25,15 @@ internal object UnpackScript {
      */
     fun clearParts(dir: String): String = "rm -f -- ${q(dir)}/.phonedrive-unpack-*.part"
 
-    /** [name] with every control character (newline, tab, ...) as '_': a line-based list must see one name per line. */
-    fun cleanName(name: String): String = name.map { if (it.isISOControl()) '_' else it }.joinToString("")
+    /**
+     * [name] with every control character (newline, tab, ...) as '_': a line-based list must see one name per line.
+     * So is every invisible or right-to-left character (Unicode category Cf) and U+2028 and U+2029: with one of them
+     * a name looks like another (fork). Goes by code point, as some of them are surrogate pairs.
+     */
+    fun cleanName(name: String): String = buildString {
+        for (c in name.codePoints()) when (Character.getType(c).toByte()) {
+            Character.CONTROL, Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> append('_')
+            else -> appendCodePoint(c)
+        }
+    }
 }

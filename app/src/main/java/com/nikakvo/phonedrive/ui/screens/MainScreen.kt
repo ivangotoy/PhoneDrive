@@ -620,7 +620,7 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
                                 Text("Reading ${d.packed.label} file...")
                             }
                             else -> {
-                                if (zipFiles.size <= 1) p.zipEntry?.let { Text("File in the ZIP: ${it.name}") }
+                                if (zipFiles.size <= 1) p.zipEntry?.let { Text("File in the ZIP: ${ZipChoice.label(it)}") }
                                 Text("New image: ${p.outName}")
                                 // zstd: the size is the first frame's; a file of several frames unpacks to more (fork)
                                 val zstd = p.packed == Packed.ZSTD
@@ -632,7 +632,9 @@ fun MainScreen(vm: MainViewModel, go: (Screen) -> Unit) {
                                         "${formatSize(Unpacker.RESERVE)} kept free).",
                                     color = Bad,
                                 ) else if (p.size == null || zstd) Text(
-                                    "If the space runs out, unpacking stops and nothing is kept.",
+                                    (if (p.free == null) "If the space runs out" else
+                                        "If less than ${formatSize(Unpacker.RESERVE)} would stay free") +
+                                        ", unpacking stops and nothing is kept.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

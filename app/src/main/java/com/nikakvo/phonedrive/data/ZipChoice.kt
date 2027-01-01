@@ -30,6 +30,6 @@ internal object ZipChoice {
             ?: PackedFiles.chooseEntry(first)
     }
 
-    /** How the dialog shows [item]: its path in the ZIP with control characters as '_' (as in the unpacked name). */
+    /** How the dialog shows [item]: its path in the ZIP with control and invisible characters as '_' (as in the new name). */
     fun label(item: ZipItem): String = UnpackScript.cleanName(item.name)
 }

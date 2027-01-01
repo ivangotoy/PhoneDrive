@@ -124,9 +124,9 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
 - Unpack takes a zstd file made of several frames (for example two .zst files joined): it unpacks to more than its
   first frame says, which is no longer refused as damaged. Fewer bytes than that still are.
 - For a zstd file, whose size before unpacking is only its first frame's, the Unpack dialog says "Size after
-  unpacking: at least <size>" and that unpacking stops if the space runs out, and the progress bar follows the
-  packed file read. Before, it showed the first frame's size as the whole size, and the progress stopped at 100%
-  with "500 B of 300 B unpacked".
+  unpacking: at least <size>" and that unpacking stops if less than 256 MB would stay free, and the progress bar
+  follows the packed file read. Before, it showed the first frame's size as the whole size, and the progress stopped
+  at 100% with "500 B of 300 B unpacked".
 - Sizes always show a dot and Western digits ("1.5 GB"), like the rest of the English UI, whatever the phone language.
 - A size just under the next unit shows in that unit: "1 MB", not "1024 KB" (the same for MB, GB and TB).
 - Rename shows why a name cannot be used, with the texts of Create image, and refuses the name of another image
@@ -149,6 +149,11 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   and ZIPs from old PowerShell (a `\` between folders). Before, the dialog showed a garbled name and unpacking
   failed with "<name> was not found in the ZIP": the dialog read names one way and unpacking another. A name in an
   old code page with no Unicode Path field shows `?` for the characters that are not UTF-8.
+- Unpack keeps the 256 MB free also when the unpacked size is not known before (gzip, bzip2, zstd of several frames) or
+  a ZIP lies about it: it stops before the image would take them, and keeps nothing. Before, only the dialog checked.
+- Invisible and right-to-left characters in the name of a ZIP's file show as `_` in the Unpack dialog, in its errors
+  and in the new image's name, like control characters. Before, such a name could look like that of another image.
+- Cancel also stops Unpack while it skips the files before the chosen one in a ZIP. Before, it had no effect until then.
 - With the cable out an image that stays hosted no longer drains the battery: "Keep awake" keeps the phone awake only
   while the cable is in, and the USB state is read every 30 s instead of every 3 s (every second while the app is
   open, as before). Plugging in is noticed at once, through Android's own USB and power messages. A Boot key that
@@ -187,6 +192,8 @@ The fork's own JVM tests:
 - the names of ZIP files not marked UTF-8, through Unpack's plan and streamed as Unpack reads them: UTF-8 bytes, a
   code page with a Unicode Path field (and one whose checksum does not fit), a marked name with such a field, and a
   `\` between folders on MS-DOS and Unix;
+- invisible and right-to-left characters in the names of a ZIP's files: none in the dialog, a refusal or the new name,
+  every other character stays, and the file is still found by its real name;
 - with the cable out: no wake lock and rare readings of the USB state, and neither with the cable in; a waiting Boot
   key keeps the wake lock in both cases.
 

@@ -11,7 +11,8 @@ enum class Packed(val label: String, val exts: List<String>) {
 
 /** One file in a ZIP archive, from its central directory. [crc]: its CRC-32, -1 = not read (never matches: fork). */
 data class ZipItem(val name: String, val size: Long, val packedSize: Long, val method: Int, val encrypted: Boolean, val crc: Long = -1L) {
-    val baseName get() = name.substringAfterLast('/')
+    /** The name without its folders, as a text shows it ([UnpackScript.cleanName]: fork). */
+    val baseName get() = UnpackScript.cleanName(name.substringAfterLast('/'))
 }
 
 /** Pure helpers for unpacking: names, ZIP central directory, zstd frame header. No I/O (unit tested on Linux). */

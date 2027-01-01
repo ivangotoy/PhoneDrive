@@ -43,8 +43,10 @@ object Unpack {
     fun cancel() { cancelled = true }
 
     private fun fail(msg: String): Nothing = throw UnpackError(msg)
+    private fun stopIfCancelled() { if (cancelled) fail("Cancelled. Nothing was kept.") }
 
     private const val MB = 1024L * 1024
+    private const val NO_SPACE = "Not enough space on the phone. Nothing was kept."
     /** Kept free on the phone after unpacking, so the phone itself never runs completely out of space. */
     const val RESERVE = 256 * MB
 
@@ -127,11 +129,17 @@ object Unpack {
         UnpackPlan(packed, PackedFiles.outName(img.name, packed, entry?.name, taken), entry, size, Images.freeSpace(userDir), zipFiles)
     }
 
-    /** Counts the packed bytes read, for the progress bar. */
+    /**
+     * Counts the packed bytes read, for the progress bar. Cancel stops here too (fork): the ZIP reader skips the files
+     * before the chosen one inside nextEntry, and all it reads for that comes through here.
+     */
     private class Counting(input: InputStream) : FilterInputStream(input) {
         @Volatile var count = 0L
-        override fun read(): Int = super.read().also { if (it >= 0) count++ }
-        override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) count += it }
+        override fun read(): Int { stopIfCancelled(); return super.read().also { if (it >= 0) count++ } }
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            stopIfCancelled()
+            return super.read(b, off, len).also { if (it > 0) count += it }
+        }
         override fun skip(n: Long): Long = super.skip(n).also { count += it }
     }
 
@@ -157,6 +165,9 @@ object Unpack {
         var written = 0L
         val result = runCatching {
             RootShell.run(UnpackScript.clearParts(dir))
+            // Written at most, so that RESERVE stays free: the plan's size may be unknown or untrue. Read here, as
+            // clearParts may have freed space; null = the free space cannot be read, nothing is refused (fork).
+            val room = plan.free?.let { Images.freeSpace(Paths.toUser(dir)) }?.minus(RESERVE)
             reader = su("exec cat ${q(img.rootPath)}")
             writer = su("exec cat > ${q(tmp)}")
             val counting = Counting(BufferedInputStream(reader.inputStream, MB.toInt()))
@@ -169,7 +180,7 @@ object Unpack {
                     val zin = ZipArchiveInputStream(counting, "UTF-8", true, true)
                     val want = plan.zipEntry?.name ?: fail("No file chosen in the ZIP.")
                     while (true) {
-                        val e = zin.nextEntry ?: fail("$want was not found in the ZIP.")
+                        val e = zin.nextEntry ?: fail("${UnpackScript.cleanName(want)} was not found in the ZIP.")
                         if (e.name == want) break
                     }
                     zin
@@ -181,9 +192,10 @@ object Unpack {
             var last = 0L
             data.use { input ->
                 while (true) {
-                    if (cancelled) fail("Cancelled. Nothing was kept.")
+                    stopIfCancelled()
                     val n = input.read(buf)
                     if (n < 0) break
+                    if (room != null && written + n > room) fail(NO_SPACE)
                     try { sink.write(buf, n) } catch (e: IOException) {
                         fail(noSpaceOr(dir, "Writing the image failed."))
                     }
@@ -209,7 +221,8 @@ object Unpack {
             throw when {
                 cancelled -> UnpackError("Cancelled. Nothing was kept.")
                 e is UnpackError -> e
-                else -> UnpackError("The file could not be unpacked (${e.message ?: e.javaClass.simpleName}). " +
+                // The ZIP reader's own texts can name a file of the ZIP (fork).
+                else -> UnpackError("The file could not be unpacked (${UnpackScript.cleanName(e.message ?: e.javaClass.simpleName)}). " +
                     "It may be damaged or incomplete. Nothing was kept.")
             }
         }
@@ -217,6 +230,6 @@ object Unpack {
 
     private suspend fun noSpaceOr(dir: String, other: String): String {
         val free = Images.freeSpace(Paths.toUser(dir)) ?: return other
-        return if (free < 16 * MB) "Not enough space on the phone. Nothing was kept." else other
+        return if (free < 16 * MB) NO_SPACE else other
     }
 }
