@@ -299,6 +299,7 @@ private val sections = listOf(
         Block.Rows(listOf(
             "Verify against checksum list" to "Put the official SHA256SUMS (or <image>.sha256) next to the image. " +
                 "PhoneDrive finds the line for the image, calculates the checksum and shows Match or MISMATCH. " +
+                "When several lists name the image, all of them must match. " +
                 "A renamed image has no line with its name, so PhoneDrive looks its checksum up among all lines " +
                 "and tells you which original file it is - or that it is in no list.",
             "Calculate checksum" to "SHA-256, SHA-1, MD5 or SHA-512 of the image. Here and in Verify, a bar shows how much " +

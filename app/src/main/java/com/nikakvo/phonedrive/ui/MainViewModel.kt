@@ -13,6 +13,7 @@ import com.nikakvo.phonedrive.data.SortBy
 import com.nikakvo.phonedrive.data.ImageFile
 import com.nikakvo.phonedrive.data.FsLayout
 import com.nikakvo.phonedrive.data.Images
+import com.nikakvo.phonedrive.data.ListCheck
 import com.nikakvo.phonedrive.data.Packed
 import com.nikakvo.phonedrive.data.Unpack
 import com.nikakvo.phonedrive.data.UnpackPlan
@@ -217,10 +218,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _busy.value = null
                 return@launch
             }
-            _busy.value = Busy("Checking ${img.name} against ${exp.source}...", cancellable = true)
-            checksumWithProgress(img, exp.type)
-                .onSuccess { onResult(exp, it.lowercase()) }
-                .onFailure { say(it.message) }
+            // Every list that names the image must agree (fork).
+            ListCheck.of(img, _images.value) { type ->
+                _busy.value = Busy("Checking ${img.name} against ${exp.source}...", cancellable = true)
+                checksumWithProgress(img, type)
+            }
+                ?.onSuccess { (e, actual) -> onResult(e, actual) }
+                ?.onFailure { say(it.message) }
             _busy.value = null
         }
     }

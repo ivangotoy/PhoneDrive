@@ -402,7 +402,10 @@ object Images {
         return out
     }
 
-    suspend fun findExpected(img: ImageFile, files: List<ImageFile>): Expected? {
+    /** The first line that names [img] and that [accept] takes; its Boolean: the line is a bare checksum (fork, [ListCheck]). */
+    suspend fun findExpected(
+        img: ImageFile, files: List<ImageFile>, accept: (Expected, Boolean) -> Boolean = { _, _ -> true },
+    ): Expected? {
         val lists = files.filter { Detect.isChecksumFile(it.name) && it.size <= 1024 * 1024 }
             // the list named after the image first (kali.iso.sha256), then general ones (SHA256SUMS)
             .sortedByDescending { it.name.startsWith(img.name, ignoreCase = true) }
@@ -420,7 +423,8 @@ object Images {
                 val n = name?.trim()?.substringAfterLast('/')?.removePrefix("./") ?: continue
                 if (!n.equals(img.name, ignoreCase = true)) continue
                 val type = ChecksumType.byLength(h.length) ?: continue
-                return Expected(type, h.lowercase(), f.name)
+                val e = Expected(type, h.lowercase(), f.name)
+                if (accept(e, bareLine.matches(line))) return e
             }
         }
         return null

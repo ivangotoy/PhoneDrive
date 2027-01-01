@@ -72,8 +72,14 @@ object Shortcuts {
         }
     }
 
-    /** Request from a shortcut: (root path, mode), or null when the intent is not a valid PhoneDrive shortcut. */
-    fun parse(intent: Intent?, token: String): Pair<String, HostMode>? = ShortcutRequest.check(
-        intent?.action, token, intent?.getStringExtra(EXTRA_TOKEN), intent?.getStringExtra(EXTRA_PATH), intent?.getStringExtra(EXTRA_MODE),
-    )
+    /**
+     * Request from a shortcut: (root path, mode), or null when the intent is not a valid PhoneDrive shortcut. Up to
+     * Android 12L the first read unpacks every extra and throws when another app put in a class PhoneDrive does not
+     * have: not a shortcut of PhoneDrive either (fork).
+     */
+    fun parse(intent: Intent?, token: String): Pair<String, HostMode>? = runCatching {
+        ShortcutRequest.check(
+            intent?.action, token, intent?.getStringExtra(EXTRA_TOKEN), intent?.getStringExtra(EXTRA_PATH), intent?.getStringExtra(EXTRA_MODE),
+        )
+    }.getOrNull()
 }

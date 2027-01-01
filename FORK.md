@@ -117,6 +117,8 @@ and leading-dot fixes. On top of the upstream version pinned in `.forgejo/upstre
   be deleted.
 - Creating an image or a folder refuses a name with a control character also below the dialogs (Images.create and
   Images.ensureDir), with the dialogs' text. A folder that already has such a name keeps working.
+- Verify shows a match only when every checksum list that names the image agrees, not just the first one it finds.
+- A Host intent of another app that carries a class PhoneDrive does not have no longer ends the app (Android 10 to 12L).
 - Help's "Checksum list" row names every checksum list Verify reads.
 - Renaming an image to the same name in another case ("kali.iso" -> "Kali.iso") also works where the phone's
   storage ignores case: it goes through a second name, `<new name>.phonedrive-rename`, then to the new name. Another
